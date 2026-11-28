@@ -35,11 +35,12 @@ WALL = 2.4
 FLOOR = 2.0
 LID = 2.4
 CORNER_R = 4.0              # outer corner radius
-CLEAR = 1.0                 # perfboard to wall
+CLEAR = 1.5                 # perfboard to wall (the outline of these boards varies)
+FRONT_CLEAR = 2.5           # perfboard to the front wall (keeps the ESP32 off the lid boss)
 
 IN_X = CLEAR + L.ESP_X0 + L.ESP_LEN + 0.3   # RJ45 face sits 0.3 mm from the inner wall
-IN_Y = L.BOARD_H + 2 * CLEAR
-IN_Z = 42.0                 # floor top to lid; room for the optional PoE module
+IN_Y = L.BOARD_H + CLEAR + FRONT_CLEAR
+IN_Z = 39.0                 # floor top to lid; 6 mm of air above the RJ45 jack
 
 STANDOFF_H = 5.0            # floor to perfboard underside
 STANDOFF_D = 6.5
@@ -52,8 +53,8 @@ BOSS = 7.0                  # lid screw boss size
 BOSS_DEPTH = 14.0
 
 RCA_HOLE_D = 6.5            # panel RCA jack: thread diameter + 0.3 (measure yours!)
-RCA_Z = 31.0                # jack centre above the bottom
-RCA_X = (16.0, 30.0, 50.0, 64.0)
+RCA_Z = 29.0                # jack centre above the bottom
+RCA_X = (14.0, 28.0, 43.0, 57.0)   # clear of the board screws in the back corners
 
 USB_W, USB_H = 14.0, 9.0    # opening for the USB-C plug overmould
 RJ45_W, RJ45_H = 16.7, 13.5 # jack body; opening gets 0.5 mm clearance per side
@@ -133,8 +134,11 @@ def wall_text(s, size, face, u, z):
 # --------------------------------------------------------------------------
 
 def lid_boss_positions():
+    # Two on the left wall, two in the right corners. None of them sits above
+    # a perfboard screw, and the board (it ends 16 mm before the right wall)
+    # goes in a little to the right and slides left under the left two.
     h = BOSS / 2
-    return [(h, h), (IN_X - h, h), (h, IN_Y - h), (IN_X - h, IN_Y * 0.42)]
+    return [(h, 18.0), (h, 58.0), (IN_X - h, h), (IN_X - h, IN_Y - h)]
 
 
 def make_box():
@@ -183,12 +187,12 @@ def make_box():
             .translate((x, -WALL - 1, RCA_Z))
 
     # Labels
-    shell -= wall_text("AUX 1", 4.5, "back", (RCA_X[0] + RCA_X[1]) / 2, RCA_Z + 8.5)
-    shell -= wall_text("AUX 2", 4.5, "back", (RCA_X[2] + RCA_X[3]) / 2, RCA_Z + 8.5)
+    shell -= wall_text("AUX 1", 4.5, "back", (RCA_X[0] + RCA_X[1]) / 2, RCA_Z + 8.0)
+    shell -= wall_text("AUX 2", 4.5, "back", (RCA_X[2] + RCA_X[3]) / 2, RCA_Z + 8.0)
     for i, x in enumerate(RCA_X):
         shell -= wall_text("L" if i % 2 == 0 else "R", 4.0, "back", x, RCA_Z - 8.0)
     shell -= wall_text("USB", 4.0, "left", uy, uz + USB_H / 2 + 4.5)
-    shell -= wall_text("LAN · PoE", 4.0, "right", ry0 + RJ45_W / 2, ESP_TOP + RJ45_H + 5.0)
+    shell -= wall_text("LAN · PoE", 4.0, "right", ry0 + RJ45_W / 2, ESP_TOP - 0.5 - 4.5)
     return shell
 
 
@@ -278,7 +282,8 @@ def main():
     bb = b.bounding_box()
     print(f"box: {bb[3]-bb[0]:.1f} x {bb[4]-bb[1]:.1f} x {bb[5]-bb[2]:.1f} mm, "
           f"lid {LID + EMBOSS:.1f} mm; inner {IN_X:.1f} x {IN_Y:.1f} x {IN_Z:.1f} mm")
-    print(f"perfboard underside at z={BOARD_Z:.1f}, ESP32 underside at z={ESP_Z:.1f}")
+    print(f"perfboard underside at z={BOARD_Z:.1f}, ESP32 underside at z={ESP_Z:.1f}, "
+          f"RJ45 opening z={ESP_TOP - 0.5:.1f}..{ESP_TOP + RJ45_H + 0.5:.1f}")
 
 
 if __name__ == "__main__":

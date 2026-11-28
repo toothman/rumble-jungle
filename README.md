@@ -1,13 +1,24 @@
-# Rumble Jungle
+# Rumble Jungle: stream a turntable to Sonos with an ESP32-P4
 
-![Build](../../actions/workflows/build.yml/badge.svg)
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
+[![Build](https://github.com/toothman/rumble-jungle/actions/workflows/build.yml/badge.svg)](https://github.com/toothman/rumble-jungle/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![ESP-IDF 5.5](https://img.shields.io/badge/ESP--IDF-5.5-red.svg)](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32p4/)
+[![Home Assistant: MQTT discovery](https://img.shields.io/badge/Home%20Assistant-MQTT%20discovery-41BDF5.svg)](#home-assistant)
+[![GitHub stars](https://img.shields.io/github/stars/toothman/rumble-jungle?style=social)](https://github.com/toothman/rumble-jungle/stargazers)
 
-Stream two analog line-level sources (Aux 1 and Aux 2: a turntable via phono preamp, a cassette deck, a CD player, a tuner, ...) to Sonos and other network
-players. An ESP32-P4 captures both inputs with two PCM1808 ADCs and automatically puts the one
-that is playing on air. The audio passes a rumble filter and a parametric equalizer, is encoded to
-AAC and served as an HTTP radio stream. A web UI and MQTT (with Home Assistant discovery) give
-you control over everything.
+**Open-source firmware and hardware that turn a record player, cassette deck or any other
+line-level source into a network radio stream for Sonos, Home Assistant, VLC and other players.**
+No Raspberry Pi, no Sonos Port, no cloud: an ESP32-P4 board, two PCM1808 ADC modules and an
+Ethernet cable.
+
+The ESP32-P4 captures two stereo inputs (Aux 1 and Aux 2) and automatically puts the one that
+is playing on air. The audio passes a rumble filter and a parametric equalizer, is encoded to
+AAC and served as an HTTP stream. A web UI and MQTT with Home Assistant discovery give you
+control over everything.
+
+<p align="center">
+  <img src="docs/screenshot-mobile.png" alt="Rumble Jungle web UI on a phone: live level meters, parametric equalizer and input settings for streaming vinyl to Sonos" width="100%">
+</p>
 
 ```
 Aux 1 (e.g. turntable + preamp) -> PCM1808 A --+
@@ -17,9 +28,11 @@ Aux 2 (e.g. cassette deck) -----> PCM1808 B --+                   |             
                                                     MQTT -> Home Assistant        -> Sonos, VLC, ...
 ```
 
-<p align="center">
-  <img src="docs/screenshot-mobile.png" alt="Web UI on a phone: live view, equalizer and inputs" width="100%">
-</p>
+**Contents:** [Features](#features) · [Why](#why-rumble-jungle) · [Hardware](#hardware) ·
+[Wiring](#wiring) · [Perfboard and enclosure](#perfboard-and-enclosure) ·
+[Build and flash](#build-and-flash) · [First start](#first-start) · [Web UI](#web-ui) ·
+[Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
+[FAQ](#faq) · [Troubleshooting](#troubleshooting)
 
 > **Status:** runs on a Waveshare ESP32-P4-ETH (chip rev. 3.2): Ethernet, web UI, AAC stream with
 > several listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset.
@@ -40,6 +53,18 @@ Aux 2 (e.g. cassette deck) -----> PCM1808 B --+                   |             
 - **Ethernet + PoE.** Fixed or DHCP address, `rumble-jungle.local` via mDNS.
 - **OTA updates** from the web UI, with automatic rollback if the new firmware fails to start.
 
+## Why Rumble Jungle
+
+Getting vinyl onto network speakers usually means a Sonos Port or Five, or a Raspberry Pi
+running Icecast and Darkice. Rumble Jungle is a small dedicated box instead:
+
+- **Boots in seconds and has no SD card** to corrupt. Pull the plug whenever you like.
+- **One cable.** Power and network both come over Ethernet (PoE); there is no Wi-Fi to drop out.
+- **It knows when a record is playing.** Signal detection picks the input, and Home Assistant
+  can switch your speakers on and off with the music.
+- **Made for vinyl:** rumble filter, equalizer and limiter are built in.
+- **Cheap, common parts**, a perfboard layout and a 3D printable case are included.
+
 ## Hardware
 
 | Part | Notes |
@@ -47,7 +72,7 @@ Aux 2 (e.g. cassette deck) -----> PCM1808 B --+                   |             
 | Waveshare **ESP32-P4-ETH-M** | ESP32-P4-ETH with the PoE module. Powered over PoE or USB-C. |
 | 2 x **PCM1808** ADC module | Common low-cost I2S breakout, 24 bit / 44.1 kHz. The perfboard layout is drawn for the purple **CJMCU-1808** (33.5 x 27 mm) |
 | 4 x panel RCA (cinch) jack | Two stereo inputs |
-| Perfboard 70 x 90 mm | Plus 2 x 1x20 female headers, 10 µH inductor, 100 µF capacitor, 2 x 33 Ω (see [Perfboard and enclosure](#perfboard-and-enclosure)) |
+| Perfboard 7 x 9 cm | 24 x 31 holes. Plus 2 x 1x20 female headers (8.5 mm high), 10 µH inductor, 100 µF capacitor, 2 x 33 Ω (see [Perfboard and enclosure](#perfboard-and-enclosure)) |
 | Phono preamp | Only for a turntable without a built-in preamp (MM cartridge) |
 
 The board has no Wi-Fi radio; the device connects over Ethernet only. The on-board ES8311 codec
@@ -156,45 +181,69 @@ prints FMT as *FMY*.
 
 ## Perfboard and enclosure
 
-Everything fits on a standard 70 x 90 mm perfboard: the ESP32 board plugs into two female
-headers, and the two ADC modules are soldered on with their pin headers. All connections are
-wires on the solder side; the drawing shows both sides.
+Everything fits on a common 7 x 9 cm paper perfboard (24 x 31 holes): the ESP32 board plugs
+into two female headers, and the two ADC modules are soldered on with their pin headers. All
+connections are wires on the solder side; the drawing shows both sides.
 
-<p align="center"><img src="docs/perfboard.svg" alt="Perfboard layout: component side, solder side, wire colours and parts list" width="100%"></p>
+<p align="center"><img src="docs/perfboard.svg" alt="Perfboard layout for the ESP32-P4-ETH and two PCM1808 ADC modules: component side, solder side, wire colours and parts list" width="100%"></p>
 
+- **Board orientation:** silkscreen numbers 1 to 7 down the right edge, letters A to E along
+  the bottom edge. The ESP32 uses the last eight rows, with its RJ45 jack hanging over the
+  right edge.
 - **ADC A** sits right above the ESP32, with its signal header lined up with the ESP32 pins,
-  so the clock wires are about 1 cm long. **ADC B** sits above it, shifted to the right, so
+  so the clock wires are about 5 mm long. **ADC B** sits above it, shifted to the right, so
   its wires run past A's second header. No wire crosses another one.
 - The firmware's I2S pins are chosen for this layout (BCK on GPIO26, DATA B on GPIO47).
 - **MD0, MD1 and FMY** are bridged to GND on each module (slave mode, I2S format).
 - The 5 V supply of the ADCs runs through **L1 + C1**, which lie flat under the ESP32.
-  **R1/R2** (33 Ω, 1206 SMD) sit on the solder side in the MCLK and BCK lines; a plain wire
-  bridge works too.
+  **R1/R2** (33 Ω, 1206 SMD) lie on the solder side in the one free row between ADC A and the
+  ESP32, in the MCLK and BCK lines; a plain wire bridge works too.
+- **The female headers are required.** They lift the ESP32 11 mm above the perfboard, which
+  makes room for L1, C1 and the parts on its underside, and the case openings are placed for
+  this height.
 - The audio inputs are soldered straight to the modules' RIN / – / LIN pins with shielded
   cable and go to the RCA jacks in the back wall.
 - The drawing is generated by [`hardware/perfboard.py`](hardware/perfboard.py) from the
-  measured CJMCU-1808 (33.5 x 27 mm, headers 25.4 mm apart). If your module differs, adjust
-  the values at the top of the file.
+  measured CJMCU-1808 (33.5 x 27 mm, headers 25.4 mm apart). The script refuses to draw a
+  layout with crossing wires, shorted nets or parts hanging over the edge. The board itself
+  is described in [`hardware/layout.py`](hardware/layout.py).
 
 ### 3D printed box
 
-<p align="center"><img src="docs/enclosure.png" alt="3D printed box with the Rumble Jungle logo on the lid" width="70%"></p>
+<p align="center"><img src="docs/enclosure.png" alt="3D printed enclosure for the ESP32-P4 audio streamer with the Rumble Jungle logo on the lid" width="70%"></p>
 
 [`hardware/stl/box.stl`](hardware/stl/box.stl) and [`hardware/stl/lid.stl`](hardware/stl/lid.stl)
-(outside 90 x 97 x 47 mm) have:
+(outside 90 x 99 x 44 mm) have:
 
 - an opening for the RJ45 jack (LAN / PoE) and one for USB-C;
 - four RCA holes labelled AUX 1 / AUX 2, L / R in the back wall;
-- standoffs for the perfboard (M3 x 6 self-tapping screws into the board's corner holes);
+- four standoffs for the perfboard (M3 x 6 self-tapping screws). They match the board's
+  mounting holes, 58.4 x 83.1 mm apart. **Measure yours before printing**; if they differ,
+  change `HOLE_DY`, `GRID_X0` and `GRID_Y0` in [`hardware/layout.py`](hardware/layout.py);
 - a lid with the Rumble Jungle logo, held by four M3 x 10 self-tapping screws.
 
 Print both parts in PLA or PETG with 0.2 mm layers and no supports: the box opening up, the lid
-logo up. Swap the filament at 2.4 mm for a two-colour logo. Screw the perfboard in before you
-plug in the ESP32; one corner screw sits under its edge.
+logo up. Swap the filament at 2.4 mm for a two-colour logo.
+
+Assembly: solder everything except the ESP32, then lower the perfboard into the box about
+1 cm to the right of its place, slide it left under the two lid screw bosses and screw it
+down. Plug in the ESP32 last (its edge covers the two front screws), then fit the RCA jacks.
+
+How the heights add up, measured from the outside bottom of the box:
+
+| Level | Height |
+|---|---|
+| Floor | 2.0 mm |
+| Standoffs, perfboard underside | 7.0 mm |
+| Perfboard top | 8.6 mm |
+| ESP32 underside (8.5 mm female header + 2.5 mm pin header plastic) | 19.6 mm |
+| RJ45 jack and its opening | 21 to 35 mm |
+| Top of the walls | 41.0 mm |
 
 The box is parametric. Change the values at the top of
 [`hardware/enclosure.py`](hardware/enclosure.py) (for example `RCA_HOLE_D` for the thread of
-your RCA jacks, default 6.5 mm) and regenerate:
+your RCA jacks, default 6.5 mm, or `IN_Z` for the inner height) and regenerate. If your
+headers are lower or higher, set `ESP_STACK` in `layout.py` and the openings follow:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r hardware/requirements.txt
@@ -237,7 +286,7 @@ stream URL never changes.
 
 ## Web UI
 
-<p align="center"><img src="docs/screenshot-desktop.png" alt="Web UI on a desktop" width="100%"></p>
+<p align="center"><img src="docs/screenshot-desktop.png" alt="Rumble Jungle web UI on a desktop: active source, level meters, equalizer response curve and stream URL" width="100%"></p>
 
 | Page | What you can do |
 |---|---|
@@ -424,6 +473,34 @@ firmware build needs neither Node.js nor internet. After editing `web/`, run:
 The script downloads the Tailwind standalone CLI on first use (no Node.js required) and writes
 `main/www/*.gz`. CI fails if the committed assets do not match the sources.
 
+## FAQ
+
+**Can I play vinyl on Sonos without a Sonos Port, Amp or Five?**
+That is what this project is for. Sonos plays the stream like an internet radio station:
+`http://<ip>:8000/stream.aac`. The easiest way to start it is from Home Assistant, see
+[Example automations](#example-automations).
+
+**Which players work?**
+Anything that plays an AAC (ADTS) radio stream over HTTP should work: Sonos, VLC, Home
+Assistant media players, most internet radios. Up to 4 players can listen at once.
+
+**How much delay is there?**
+Most of it comes from the player: players buffer radio streams, so expect a few seconds on
+Sonos. That is fine for listening to records, but not for TV sound.
+
+**Do I need a phono preamp?**
+Yes, unless your turntable has one built in. The PCM1808 inputs are line level.
+
+**Does it work over Wi-Fi?**
+No. The ESP32-P4 has no radio, and wired Ethernet is what keeps the stream free of dropouts.
+The players can of course be on Wi-Fi.
+
+**Can I use only one input?**
+Yes. Leave the second ADC out and set the source to *Input A* on the Live page.
+
+**Is the audio compressed?**
+Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC signal.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -470,4 +547,8 @@ This project is licensed under the [MIT License](LICENSE). It is completely free
 modify, adapt and share, for private and commercial purposes alike. The only condition is that
 the license notice stays included.
 
-Contributions, forks and improvements are very welcome.
+## Contributing
+
+Contributions, forks and improvements are very welcome: open an issue or a pull request.
+Build reports are especially useful (which PCM1808 module, which perfboard, which players).
+If Rumble Jungle is useful to you, a ⭐ on GitHub helps other people find it.

@@ -6,17 +6,21 @@ seen from the component side, x to the right, y down (towards the front of
 the box). Grid positions are (row, col).
 """
 
-# Standard 70 x 90 mm perfboard, 24 x 32 holes at 2.54 mm
+# Paper perfboard sold as "7 x 9 cm": 24 x 31 holes at 2.54 mm. The outline
+# and the mounting holes are measured on a real board (silkscreen 1..7 down
+# the right edge, A..E along the bottom edge). The outline of these boards
+# varies by a millimetre or two; the mounting holes line up with the first
+# and the last column of the grid, 3.45 mm above and below it.
 PITCH = 2.54
-BOARD_W, BOARD_H = 70.0, 90.0
-COLS, ROWS = 24, 32
-GRID_X0 = (BOARD_W - (COLS - 1) * PITCH) / 2
-GRID_Y0 = (BOARD_H - (ROWS - 1) * PITCH) / 2
+BOARD_W, BOARD_H = 68.0, 90.0
+COLS, ROWS = 24, 31
+GRID_X0 = 5.0                       # left edge to the first column
+GRID_Y0 = 6.0                       # top edge to the first row
 PERFBOARD_T = 1.6
-HOLE_INSET = 3.0                    # corner mounting holes (drill 3.2 mm if missing)
-BOARD_HOLES = [(HOLE_INSET, HOLE_INSET), (BOARD_W - HOLE_INSET, HOLE_INSET),
-               (HOLE_INSET, BOARD_H - HOLE_INSET), (BOARD_W - HOLE_INSET, BOARD_H - HOLE_INSET)]
-
+HOLE_DY = 3.45                      # mounting holes: distance from the grid (3 mm holes)
+_HX = (GRID_X0, GRID_X0 + (COLS - 1) * PITCH)
+_HY = (GRID_Y0 - HOLE_DY, GRID_Y0 + (ROWS - 1) * PITCH + HOLE_DY)
+BOARD_HOLES = [(x, y) for y in _HY for x in _HX]    # 58.42 x 83.10 mm apart
 
 def hx(col):
     return GRID_X0 + col * PITCH
@@ -32,7 +36,7 @@ def hy(row):
 ESP_LEN, ESP_W, ESP_T = 78.0, 21.0, 1.6
 ESP_STACK = 8.5 + 2.5               # female header + plastic of the board's male pins
 ESP_COL = 2                         # column of pin 40 / pin 1
-ESP_ROW_TOP = 24                    # row of pins 40..21
+ESP_ROW_TOP = 23                    # row of pins 40..21
 ESP_ROW_BOT = ESP_ROW_TOP + 7       # row of pins 1..20
 ESP_X0 = hx(ESP_COL) - 4.67         # USB-C edge
 ESP_Y0 = hy(ESP_ROW_TOP) - 1.61     # long edge on the pin 21..40 side

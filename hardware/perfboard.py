@@ -3,7 +3,7 @@
 """
 Rumble Jungle - perfboard layout drawing.
 
-Writes docs/perfboard.svg: the component side of a 70 x 90 mm perfboard with
+Writes docs/perfboard.svg: the component side of a 7 x 9 cm perfboard with
 the Waveshare ESP32-P4-ETH and two CJMCU-1808 (PCM1808) ADC modules, plus
 the solder side (mirrored) with every wire. Pure Python, no dependencies:
 
@@ -107,48 +107,91 @@ BRIDGES = []        # [(r, c), ...] bare tinned wire / solder bridge
 
 def build_layout():
     # ADC A sits right above the ESP32 with its signal header lined up with
-    # the ESP32 pins. ADC B sits above A, shifted right by six columns, so
+    # the ESP32 pins. ADC B sits above A, shifted right by five columns, so
     # its wires pass beside A's control header. All wires run on the solder
     # side and none of them cross.
     a = Adc("ADC A", "Aux 1", 21, 7)
-    b = Adc("ADC B", "Aux 2", 10, 13)
+    b = Adc("ADC B", "Aux 2", 10, 12)
     ADCS.extend([a, b])
 
     e = esp_pin
     COMPONENTS.extend([
-        ("L1", "L", "10µH", (25, 3), (25, 7)),
-        ("C1", "C", "100µF", (27, 3), (28, 3)),
-        ("R1", "R", "33Ω", (22, 9), (23, 9)),
-        ("R2", "R", "33Ω", (22, 13), (23, 13)),
+        ("L1", "L", "10µH", (24, 3), (24, 7)),
+        ("C1", "C", "100µF", (26, 3), (27, 3)),
+        ("R1", "R", "33Ω", (22, 8), (22, 9)),
+        ("R2", "R", "33Ω", (22, 12), (22, 13)),
     ])
     WIRES.extend([
         # Supply: VSYS -> L1 -> C1 under the ESP32, filtered 5 V up the left
-        ("5V", [e("VSYS"), (25, 3)]),
-        ("5VF", [(25, 7), (27, 7), (27, 1), (12, 1), (12, 7), a.pin("+5V", True)]),
-        ("GND", [(28, 3), (28, 4), e("GND", "bot")]),
+        ("5V", [e("VSYS"), (24, 3)]),
+        ("5VF", [(24, 7), (26, 7), (26, 1), (12, 1), (12, 7), a.pin("+5V", True)]),
+        ("GND", [(27, 3), (27, 4), e("GND", "bot")]),
         ("GND", [e("GND"), (13, 4), (13, 9), a.pin("GND", True)]),
-        ("3V3", [a.pin("3.3V"), (22, 7), (22, 6), e("3V3")]),
-        # ESP32 -> ADC A
+        ("3V3", [a.pin("3.3V"), (21, 6), e("3V3")]),
+        # ESP32 -> ADC A (one free row between them: R1 and R2 lie in it)
         ("MCLK", [a.pin("SCK"), (22, 9)]),
-        ("MCLK", [(23, 9), (23, 7), e("20")]),
+        ("MCLK", [(22, 8), (22, 7), e("20")]),
         ("LRCK", [a.pin("LRC"), e("22")]),
         ("DA", [a.pin("OUT"), e("23")]),
-        ("BCK", [a.pin("BCK"), (22, 12), (22, 13)]),
-        ("BCK", [(23, 13), e("26")]),
+        ("BCK", [a.pin("BCK"), (22, 12)]),
+        ("BCK", [(22, 13), e("26")]),
         # ADC A -> ADC B: clocks (staircase, the rightmost wire turns first)
-        ("MCLK", [a.pin("SCK"), (14, 9), (14, 15), b.pin("SCK")]),
-        ("LRCK", [a.pin("LRC"), (16, 10), (16, 16), b.pin("LRC")]),
-        ("BCK", [a.pin("BCK"), (18, 12), (18, 18), b.pin("BCK")]),
+        ("MCLK", [a.pin("SCK"), (14, 9), (14, 14), b.pin("SCK")]),
+        ("LRCK", [a.pin("LRC"), (16, 10), (16, 15), b.pin("LRC")]),
+        ("BCK", [a.pin("BCK"), (18, 12), (18, 17), b.pin("BCK")]),
         # ADC A -> ADC B: supply, from A's control header to B's
-        ("5VF", [a.pin("+5V", True), (7, 7), (7, 13), b.pin("+5V", True)]),
-        ("3V3", [a.pin("3.3", True), (8, 8), (8, 14), b.pin("3.3", True)]),
-        ("GND", [a.pin("GND", True), (9, 9), (9, 15), b.pin("GND", True)]),
+        ("5VF", [a.pin("+5V", True), (7, 7), (7, 12), b.pin("+5V", True)]),
+        ("3V3", [a.pin("3.3", True), (8, 8), (8, 13), b.pin("3.3", True)]),
+        ("GND", [a.pin("GND", True), (9, 9), (9, 14), b.pin("GND", True)]),
         # ADC B -> ESP32
-        ("DB", [b.pin("OUT"), (9, 17), (9, 20), e("47")]),
+        ("DB", [b.pin("OUT"), (9, 16), (9, 20), e("47")]),
     ])
     # Mode pins MD0, MD1, FMY to ground: slave mode, I2S format
     for m in (a, b):
         BRIDGES.append([m.pin("GND", True), m.pin("FMY", True)])
+    check_layout()
+
+
+# Nets of the pins a wire may touch. Everything else is off limits.
+ESP_NETS = {"VSYS": "5V", "3V3": "3V3", "20": "MCLK", "22": "LRCK", "23": "DA",
+            "26": "BCK", "47": "DB"}
+ADC_NETS = {"+5V": "5VF", "3.3": "3V3", "3.3V": "3V3", "GND": "GND", "MD0": "GND",
+            "MD1": "GND", "FMY": "GND", "SCK": "MCLK", "LRC": "LRCK", "BCK": "BCK"}
+PAD_NETS = {"L1": ("5V", "5VF"), "C1": ("5VF", "GND"), "R1": ("MCLK", "MCLK"),
+            "R2": ("BCK", "BCK")}
+
+
+def check_layout():
+    """Fail loudly if the layout leaves the board, shorts two nets or lets
+    two wires cross. Cheap insurance when you move things around."""
+    owner = {}
+    for row, names in (("top", ESP_PINS_TOP), ("bot", ESP_PINS_BOT)):
+        for n in names:
+            owner[esp_pin(n, row)] = "GND" if n == "GND" else ESP_NETS.get(n, "pin " + n)
+    for i, m in enumerate(ADCS):
+        for rc, label, _ in m.pins():
+            net = ADC_NETS.get(label) or ("DA", "DB")[i]        # OUT
+            assert rc not in owner, f"{m.ref} {label} sits on another pin at {rc}"
+            owner[rc] = net
+    for ref, _, _, p1, p2 in COMPONENTS:
+        for rc, net in zip((p1, p2), PAD_NETS[ref]):
+            assert rc not in owner, f"{ref} sits on a pin at {rc}"
+            owner[rc] = net
+    for net, pts in WIRES:
+        for (r1, c1), (r2, c2) in zip(pts, pts[1:]):
+            assert r1 == r2 or c1 == c2, f"{net}: diagonal segment {pts}"
+            cells = [(r, c) for r in range(min(r1, r2), max(r1, r2) + 1)
+                     for c in range(min(c1, c2), max(c1, c2) + 1)]
+            for rc in cells:
+                assert 0 <= rc[0] < L.ROWS and 0 <= rc[1] < L.COLS, f"{net}: {rc} is off the board"
+                assert owner.setdefault(rc, net) == net, \
+                    f"{net} wire touches {owner[rc]} at row {rc[0]}, column {rc[1]}"
+    for i in range(len(WIRES)):
+        assert not crossings(i), f"{WIRES[i][0]} wire crosses another wire"
+    for m in ADCS:
+        x, y, w, h = m.outline()
+        assert x >= 0 and y >= 0 and x + w <= L.BOARD_W and y + h <= L.BOARD_H, \
+            f"{m.ref} hangs over the board edge"
 
 
 # --------------------------------------------------------------------------
@@ -251,8 +294,9 @@ def draw_wires(svg):
             w, h = (1.6, 3.2) if vertical else (3.2, 1.6)
             svg.add(f'<rect x="{px(cx - w / 2)}" y="{px(cy - h / 2)}" width="{px(w)}" '
                     f'height="{px(h)}" fill="#1f2933" stroke="#c0c7cf" stroke-width="1"/>')
-            # Label inside the body (un-mirrored, reading upwards)
-            svg.add(f'<g transform="translate({px(cx)},{px(cy)}) scale(-1,1) rotate(-90)">'
+            # Label inside the body (un-mirrored, along the resistor)
+            svg.add(f'<g transform="translate({px(cx)},{px(cy)}) scale(-1,1) '
+                    f'rotate({-90 if vertical else 0})">'
                     f'<text x="0" y="3" font-size="8.5" text-anchor="middle" '
                     f'font-weight="bold" fill="#ffffff">{ref}</text></g>')
     for pts in BRIDGES:
@@ -363,6 +407,7 @@ NOTES = [
     "Each module passes 3.3 V from its 3.3V pin to its 3.3 pin (check with a meter).",
     "R1, R2: 1206 SMD across two pads on the solder side (or a wire bridge).",
     "L1, C1 sit under the ESP32: lay them flat (max. 8 mm high).",
+    "Board: silkscreen 1..7 down the right edge, A..E along the bottom.",
     "Audio: shielded cable from RIN, –, LIN to the RCA jacks; shield to – only.",
     "Needs firmware 1.1 or newer (BCK on GPIO26, DATA B on GPIO47).",
 ]
@@ -388,7 +433,7 @@ def legend(svg, x0, y0, col_w):
     for line in [
         "1 x Waveshare ESP32-P4-ETH(-M) with pin headers",
         "2 x CJMCU-1808 (PCM1808) ADC module",
-        "1 x perfboard 70 x 90 mm (24 x 32 holes)",
+        "1 x perfboard 7 x 9 cm (24 x 31 holes)",
         "2 x female header 1 x 20, 2.54 mm",
         "R1, R2: 33 Ω, 1206 SMD",
         "L1: 10 µH axial inductor",
@@ -418,7 +463,7 @@ def render():
             f'width="{px(W)}" height="{px(H)}" font-family="Helvetica, Arial, sans-serif">')
     svg.add('<rect width="100%" height="100%" fill="#fbfaf6"/>')
     svg.text(8, 10, "Rumble Jungle – perfboard", 24, anchor="start", weight="bold")
-    svg.text(8, 16.5, "70 x 90 mm perfboard, 2.54 mm grid. Modules on the component side, "
+    svg.text(8, 16.5, "7 x 9 cm perfboard, 24 x 31 holes, 2.54 mm grid. Modules on the component side, "
              "all wires on the solder side. Generated by hardware/perfboard.py.", 13,
              anchor="start", fill="#52606d")
     x = 8
