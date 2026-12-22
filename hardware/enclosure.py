@@ -52,9 +52,10 @@ LID_SCREW_HEAD = 6.4        # countersink diameter
 BOSS = 7.0                  # lid screw boss size
 BOSS_DEPTH = 14.0
 
-RCA_HOLE_D = 6.5            # panel RCA jack: thread diameter + 0.3 (measure yours!)
+RCA_HOLE_D = 8.0            # panel RCA jack: thread diameter plus a little (measure yours!)
 RCA_Z = 29.0                # jack centre above the bottom
-RCA_X = (14.0, 28.0, 43.0, 57.0)   # clear of the board screws in the back corners
+RCA_X = (17.0, 35.0, 53.0, 71.0)   # 18 mm apart, clear of the board screws and the lid boss
+RCA_LABEL_DZ = RCA_HOLE_D / 2 + 4.75    # labels above and below the jacks
 
 USB_W, USB_H = 14.0, 9.0    # opening for the USB-C plug overmould
 RJ45_W, RJ45_H = 16.7, 13.5 # jack body; opening gets 0.5 mm clearance per side
@@ -187,10 +188,10 @@ def make_box():
             .translate((x, -WALL - 1, RCA_Z))
 
     # Labels
-    shell -= wall_text("AUX 1", 4.5, "back", (RCA_X[0] + RCA_X[1]) / 2, RCA_Z + 8.0)
-    shell -= wall_text("AUX 2", 4.5, "back", (RCA_X[2] + RCA_X[3]) / 2, RCA_Z + 8.0)
+    shell -= wall_text("AUX 1", 4.5, "back", (RCA_X[0] + RCA_X[1]) / 2, RCA_Z + RCA_LABEL_DZ)
+    shell -= wall_text("AUX 2", 4.5, "back", (RCA_X[2] + RCA_X[3]) / 2, RCA_Z + RCA_LABEL_DZ)
     for i, x in enumerate(RCA_X):
-        shell -= wall_text("L" if i % 2 == 0 else "R", 4.0, "back", x, RCA_Z - 8.0)
+        shell -= wall_text("L" if i % 2 == 0 else "R", 4.0, "back", x, RCA_Z - RCA_LABEL_DZ)
     shell -= wall_text("USB", 4.0, "left", uy, uz + USB_H / 2 + 4.5)
     shell -= wall_text("LAN · PoE", 4.0, "right", ry0 + RJ45_W / 2, ESP_TOP - 0.5 - 4.5)
     return shell

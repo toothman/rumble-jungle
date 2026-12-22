@@ -242,7 +242,7 @@ How the heights add up, measured from the outside bottom of the box:
 
 The box is parametric. Change the values at the top of
 [`hardware/enclosure.py`](hardware/enclosure.py) (for example `RCA_HOLE_D` for the thread of
-your RCA jacks, default 6.5 mm, or `IN_Z` for the inner height) and regenerate. If your
+your RCA jacks, default 8 mm, or `IN_Z` for the inner height) and regenerate. If your
 headers are lower or higher, set `ESP_STACK` in `layout.py` and the openings follow:
 
 ```sh
