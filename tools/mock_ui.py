@@ -8,8 +8,9 @@ standard library only.
     ./tools/build_web.sh            # once, and after changing Tailwind classes
     python3 tools/mock_ui.py        # http://localhost:8080/
 
-The simulated device plays a record on input A, has found three Sonos
-speakers and remembers every setting you change until it is stopped.
+The simulated device has one input (--inputs 2 for two), plays a record on
+input A, has found three Sonos speakers and remembers every setting you
+change until it is stopped.
 http://localhost:8080/demo shows three phone-sized pages side by side.
 """
 import argparse
@@ -210,7 +211,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--inputs", type=int, choices=(1, 2), default=1,
+                    help="one input like a new device (default) or two")
     args = ap.parse_args()
+    settings["two_inputs"] = args.inputs == 2
     print(f"Rumble Jungle web UI with a simulated device: http://localhost:{args.port}/")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
