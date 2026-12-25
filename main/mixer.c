@@ -10,6 +10,7 @@
 typedef struct {
     uint8_t  mode;
     uint8_t  priority;
+    bool     two_inputs;
     float    trim[NUM_INPUTS];          /* linear */
     float    threshold[NUM_INPUTS];     /* linear peak */
     uint32_t on_ms, off_ms, xfade_ms;
@@ -37,9 +38,10 @@ static volatile active_source_t s_active = ACTIVE_NONE;
 
 static inline float db_to_lin(float db) { return powf(10.0f, db / 20.0f); }
 
-void mixer_configure(const audio_settings_t *a)
+void mixer_configure(const audio_settings_t *a, bool two_inputs)
 {
     mixer_cfg_t c = {
+        .two_inputs = two_inputs,
         .mode = a->source_mode,
         .priority = a->priority,
         .on_ms = a->signal_on_ms,
@@ -99,6 +101,11 @@ static void detect(int i, float block_peak, uint32_t block_ms, float fall)
 /* Decides which inputs should be audible; returns the reported source */
 static active_source_t select_source(float target[NUM_INPUTS])
 {
+    if (!s_cfg.two_inputs) {
+        s_selected = INPUT_A;
+        target[0] = 1; target[1] = 0;
+        return s_signal[0] ? ACTIVE_A : ACTIVE_NONE;
+    }
     switch (s_cfg.mode) {
     case SRC_MODE_A:
         target[0] = 1; target[1] = 0;
@@ -133,7 +140,8 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
         mixer_cfg_t c = s_pending;
         s_has_pending = false;
         taskEXIT_CRITICAL(&s_mux);
-        const bool mode_changed = !s_configured || c.mode != s_cfg.mode;
+        const bool mode_changed = !s_configured || c.mode != s_cfg.mode ||
+                                  c.two_inputs != s_cfg.two_inputs;
         s_cfg = c;
         if (!s_configured) s_selected = c.priority;
         /* Leaving a forced mode: start auto from the priority input */
@@ -155,7 +163,14 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
     const float fall = db_to_lin(-LEVEL_FALL_DB_PER_S * frames / (float)AUDIO_SAMPLE_RATE);
     for (int i = 0; i < NUM_INPUTS; i++) {
         float peak = 0;
-        for (int n = 0; n < frames * AUDIO_CHANNELS; n++) peak = fmaxf(peak, fabsf(in[i][n]));
+        /* Without a second ADC its data pin is open and may read anything */
+        if (i == INPUT_A || s_cfg.two_inputs) {
+            for (int n = 0; n < frames * AUDIO_CHANNELS; n++) peak = fmaxf(peak, fabsf(in[i][n]));
+        } else {
+            s_peak[i] = 0;
+            s_above_ms[i] = 0;
+            s_below_ms[i] = s_cfg.off_ms;
+        }
         detect(i, peak * s_cfg.trim[i], block_ms, fall);
     }
 

@@ -63,7 +63,7 @@
             </div>
           </div>
         </div>
-        <div class="mt-5">
+        <div class="mt-5" data-two-inputs>
           <p class="label mb-2">Source</p>
           <div class="seg" id="seg-source" data-key="source_mode"></div>
         </div>
@@ -145,19 +145,31 @@
       <div id="input-cards" class="contents"></div>
 
       <div class="card md:col-span-2">
-        <div class="card-title">Automatic switching</div>
-        <p class="hint mt-2">In <b class="text-dew">Auto</b> mode the input that is playing stays on air until it
+        <div class="card-title" data-two-inputs>Automatic switching</div>
+        <p class="hint mt-2" data-two-inputs>In <b class="text-dew">Auto</b> mode the input that is playing stays on air until it
           goes silent. Then the other input takes over if it is playing. If both start together, the
           priority input wins.</p>
+        <div class="card-title" data-one-input>Signal detection</div>
+        <p class="hint mt-2" data-one-input>The input counts as playing when its level stays above the threshold
+          for the on delay, and as silent after the off delay, which bridges the gaps between tracks.</p>
         <div class="mt-4 grid gap-5 md:grid-cols-2">
-          <div>
+          <div data-two-inputs>
             <p class="label mb-2">Priority input</p>
             <div class="seg" id="seg-priority" data-key="priority"></div>
           </div>
-          <div data-slider="xfade_ms"></div>
+          <div data-two-inputs data-slider="xfade_ms"></div>
           <div data-slider="signal_on_ms"></div>
           <div data-slider="signal_off_ms"></div>
         </div>
+      </div>
+
+      <div class="card md:col-span-2">
+        <div class="flex items-center justify-between gap-3">
+          <div class="card-title">Second input</div>
+          <label class="toggle"><input type="checkbox" data-key="two_inputs"><span></span></label>
+        </div>
+        <p class="hint mt-2">Switch this on if a second ADC is connected. Rumble Jungle then puts
+          whichever input is playing on air, or mixes both.</p>
       </div>
     </section>
 

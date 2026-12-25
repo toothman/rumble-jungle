@@ -217,8 +217,28 @@ static const char *field_component(const setting_field_t *f)
     }
 }
 
+/* Removes one discovery entry (retained, empty payload) */
+static void disc_remove(const char *prefix, const char *component, const char *key)
+{
+    char topic[128];
+    discovery_topic(topic, sizeof(topic), prefix, component, key);
+    esp_mqtt_client_publish(s_client, topic, "", 0, 1, true);
+}
+
+/* Settings that mean nothing with a single input */
+static bool field_unused(const settings_t *s, const setting_field_t *f)
+{
+    return !s->hw.two_inputs &&
+           (!strncmp(f->key, "in_b_", 5) || !strcmp(f->key, "source_mode") ||
+            !strcmp(f->key, "priority") || !strcmp(f->key, "xfade_ms"));
+}
+
 static void publish_field_discovery(const settings_t *s, const setting_field_t *f)
 {
+    if (field_unused(s, f)) {
+        disc_remove(s_cfg.discovery_prefix, field_component(f), f->key);
+        return;
+    }
     char name[48];
     const char *component = field_component(f);
     field_entity_name(s, f, name, sizeof(name));
@@ -301,12 +321,15 @@ static void publish_discovery(const settings_t *s)
 
     publish_sensor(s, "binary_sensor", "signal", "Signal", "sound", NULL, NULL, NULL);
     for (int i = 0; i < NUM_INPUTS; i++) {
+        const bool unused = i > 0 && !s->hw.two_inputs;
         snprintf(key, sizeof(key), "in_%c_level", 'a' + i);
         snprintf(name, sizeof(name), "%s Level", s->audio.input[i].name);
-        publish_sensor(s, "sensor", key, name, NULL, "dBFS", "mdi:waveform", NULL);
+        if (unused) disc_remove(s_cfg.discovery_prefix, "sensor", key);
+        else publish_sensor(s, "sensor", key, name, NULL, "dBFS", "mdi:waveform", NULL);
         snprintf(key, sizeof(key), "in_%c_signal", 'a' + i);
         snprintf(name, sizeof(name), "%s Signal", s->audio.input[i].name);
-        publish_sensor(s, "binary_sensor", key, name, "sound", NULL, NULL, NULL);
+        if (unused) disc_remove(s_cfg.discovery_prefix, "binary_sensor", key);
+        else publish_sensor(s, "binary_sensor", key, name, "sound", NULL, NULL, NULL);
     }
     publish_sensor(s, "binary_sensor", "clipping", "Clipping", "problem", NULL, NULL, NULL);
     publish_sensor(s, "sensor", "listeners", "Listeners", NULL, NULL, "mdi:speaker-wireless", NULL);
@@ -341,18 +364,14 @@ static void clear_discovery(const mqtt_settings_t *cfg)
         { "binary_sensor", "clipping" }, { "sensor", "listeners" }, { "sensor", "stream_url" },
         { "sensor", "ip" }, { "sensor", "uptime" }, { "button", "eq_reset" }, { "button", "restart" },
     };
-    char topic[128];
     for (size_t i = 0; i < sizeof(status) / sizeof(status[0]); i++) {
-        discovery_topic(topic, sizeof(topic), cfg->discovery_prefix, status[i][0], status[i][1]);
-        esp_mqtt_client_publish(s_client, topic, "", 0, 1, true);
+        disc_remove(cfg->discovery_prefix, status[i][0], status[i][1]);
     }
     int n;
     const setting_field_t *fields = settings_fields(&n);
     for (int i = 0; i < n; i++) {
         if (!field_on_mqtt(&fields[i])) continue;
-        discovery_topic(topic, sizeof(topic), cfg->discovery_prefix,
-                        field_component(&fields[i]), fields[i].key);
-        esp_mqtt_client_publish(s_client, topic, "", 0, 1, true);
+        disc_remove(cfg->discovery_prefix, field_component(&fields[i]), fields[i].key);
     }
 }
 
@@ -448,6 +467,7 @@ static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
 {
     if (groups & SG_MQTT) s_reconfigure = true;
     if (groups & (SG_AUDIO | SG_STREAM | SG_SONOS)) s_states_dirty = true;
+    if (groups & SG_HW) s_republish_all = true;     /* entities come and go */
 }
 
 /* ------------------------------------------------------------------------ */

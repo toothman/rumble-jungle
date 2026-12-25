@@ -83,6 +83,13 @@ running Icecast and Darkice. Rumble Jungle is a small dedicated box instead:
 The board has no Wi-Fi radio; the device connects over Ethernet only. The on-board ES8311 codec
 is not used.
 
+**One input is enough.** This README describes the full build with two inputs. If you only
+have a turntable, leave out ADC B, its wires and two of the RCA jacks; everything else stays
+the same, and a second ADC can be added later. A new device starts with one input, so there is
+nothing to set up. A drawing of that board
+([`docs/perfboard-single.svg`](docs/perfboard-single.svg)) and a box with two RCA holes
+([`hardware/stl/box-single.stl`](hardware/stl/box-single.stl)) are included.
+
 ## Wiring
 
 ### Header pinout (Waveshare ESP32-P4-ETH)
@@ -253,7 +260,7 @@ headers are lower or higher, set `ESP_STACK` in `layout.py` and the openings fol
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r hardware/requirements.txt
 .venv/bin/python hardware/enclosure.py    # writes hardware/stl/*.stl
-python3 hardware/perfboard.py             # writes docs/perfboard.svg
+python3 hardware/perfboard.py             # writes docs/perfboard.svg and perfboard-single.svg
 ```
 
 ## Build and flash
@@ -280,11 +287,13 @@ revision < 3 need `esp_audio_codec` < 2.6 in `main/idf_component.yml` and the op
 1. Connect Ethernet (PoE or USB-C power). The device gets an address via DHCP.
 2. Open **http://rumble-jungle.local/**. Or look up the IP in your router or in the serial
    log, which prints the web UI and stream URLs.
-3. Name your inputs on the **Inputs** page, then set each signal threshold: play something and
+3. Two ADCs: switch on **Second input** on the **Inputs** page. A new device starts with one
+   input.
+4. Name your inputs on the **Inputs** page, then set each signal threshold: play something and
    watch the meter, then set the yellow mark between the noise floor and the music level.
-4. Play **http://&lt;ip&gt;:8000/stream.aac** in VLC to check the stream.
-5. Sonos: pick your speaker on the **Connect** page, see [For Sonos users](#for-sonos-users).
-6. Optional: enable MQTT on the **Connect** page. Home Assistant picks the device up
+5. Play **http://&lt;ip&gt;:8000/stream.aac** in VLC to check the stream.
+6. Sonos: pick your speaker on the **Connect** page, see [For Sonos users](#for-sonos-users).
+7. Optional: enable MQTT on the **Connect** page. Home Assistant picks the device up
    automatically.
 
 Give the board a fixed address (DHCP reservation or a static IP on the Connect page), so the
@@ -298,7 +307,7 @@ stream URL never changes.
 |---|---|
 | **Live** | See which input is on air, switch the source (Auto / A / B / Mix), live level meters, stream URL with copy button, listener count, play or stop the Sonos speaker |
 | **Sound** | Equalizer with response curve (tap a band to tune frequency and Q), rumble filter, output gain, auto headroom, clipping indicator |
-| **Inputs** | Input names, trim, signal thresholds drawn over the live meter, priority, crossfade and on/off delays |
+| **Inputs** | Input names, trim, signal thresholds drawn over the live meter, priority, crossfade and on/off delays, second input on or off |
 | **Connect** | Sonos speaker, auto play and auto stop; MQTT broker, credentials, topics, device name; hostname, DHCP or static IP |
 | **System** | Stream bitrate and station name, device info, firmware update, restart, factory reset |
 
@@ -316,6 +325,10 @@ within a second. Network changes take effect after a restart; the UI offers one.
 An input counts as **playing** when its level stays above its threshold for the *signal on*
 delay (default 1.5 s). It counts as **silent** after the *signal off* delay (default 20 s,
 which bridges the gaps between tracks). Levels are measured after the input trim.
+
+With **Second input** switched off there is nothing to select: input A is on air, and the
+source modes, input B and everything that belongs to them disappear from the web UI and from
+Home Assistant.
 
 ## For Sonos users
 
@@ -435,7 +448,7 @@ Settings: `source_mode` (`Auto`, `Input A`, `Input B`, `Mix`; or `auto`, `a`, `b
 `priority`, `in_a_name`, `in_a_trim`, `in_a_threshold`, `in_b_*`, `signal_on_ms`,
 `signal_off_ms`, `xfade_ms`, `rumble`, `rumble_freq`, `eq`, `eq<N>_gain`, `eq<N>_freq`,
 `eq<N>_q`, `output_gain`, `auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`,
-`sonos_autostop`. The Sonos speaker itself is selected in the web UI.
+`sonos_autostop`. The Sonos speaker and the second input (`two_inputs`) are set in the web UI.
 
 ```
 rumble_jungle/source_mode/set   -> Mix
@@ -452,7 +465,7 @@ The web UI uses a small JSON API, which you can also use from scripts:
 
 | Request | Purpose |
 |---|---|
-| `GET /api/status` | Live status: active source, levels, listeners, network, MQTT and Sonos state |
+| `GET /api/status` | Live status: active source, levels of the one or two inputs, listeners, network, MQTT and Sonos state |
 | `GET /api/settings` | All settings plus metadata (ranges, options) |
 | `PATCH /api/settings` | Change settings: `{"source_mode": "auto", "eq2_gain": 3.5}` |
 | `POST /api/eq/reset` | Flat equalizer |
@@ -555,7 +568,9 @@ No. The ESP32-P4 has no radio, and wired Ethernet is what keeps the stream free 
 The players can of course be on Wi-Fi.
 
 **Can I use only one input?**
-Yes. Leave the second ADC out and set the source to *Input A* on the Live page.
+Yes, that is the default. Leave the second ADC out and keep *Second input* on the Inputs page
+switched off; the web UI and Home Assistant then show a single input. A perfboard drawing and
+a box for this build are included, see [Hardware](#hardware).
 
 **Is the audio compressed?**
 Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC signal.

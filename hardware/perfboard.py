@@ -9,6 +9,10 @@ the solder side (mirrored) with every wire. Pure Python, no dependencies:
 
     python3 hardware/perfboard.py
 
+It also writes docs/perfboard-single.svg, the same board with one ADC: ADC B
+and its wires are left out, everything else stays where it is. A second ADC
+can be added later without moving anything.
+
 The geometry shared with the enclosure lives in layout.py.
 """
 import os
@@ -18,6 +22,8 @@ import layout as L
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "docs", "perfboard.svg")
+OUT_SINGLE = os.path.join(HERE, "..", "docs", "perfboard-single.svg")
+SINGLE = False                       # drawing the board with one ADC
 
 S = 8.0                              # px per mm
 P = L.PITCH
@@ -106,13 +112,15 @@ BRIDGES = []        # [(r, c), ...] bare tinned wire / solder bridge
 
 
 def build_layout():
+    for group in (ADCS, COMPONENTS, WIRES, BRIDGES):
+        group.clear()
     # ADC A sits right above the ESP32 with its signal header lined up with
     # the ESP32 pins. ADC B sits above A, shifted right by five columns, so
     # its wires pass beside A's control header. All wires run on the solder
     # side and none of them cross.
-    a = Adc("ADC A", "Aux 1", 21, 7)
+    a = Adc("ADC", "Aux", 21, 7) if SINGLE else Adc("ADC A", "Aux 1", 21, 7)
     b = Adc("ADC B", "Aux 2", 10, 12)
-    ADCS.extend([a, b])
+    ADCS.extend([a] if SINGLE else [a, b])
 
     e = esp_pin
     COMPONENTS.extend([
@@ -135,19 +143,22 @@ def build_layout():
         ("DA", [a.pin("OUT"), e("23")]),
         ("BCK", [a.pin("BCK"), (22, 12)]),
         ("BCK", [(22, 13), e("26")]),
-        # ADC A -> ADC B: clocks (staircase, the rightmost wire turns first)
-        ("MCLK", [a.pin("SCK"), (14, 9), (14, 14), b.pin("SCK")]),
-        ("LRCK", [a.pin("LRC"), (16, 10), (16, 15), b.pin("LRC")]),
-        ("BCK", [a.pin("BCK"), (18, 12), (18, 17), b.pin("BCK")]),
-        # ADC A -> ADC B: supply, from A's control header to B's
-        ("5VF", [a.pin("+5V", True), (7, 7), (7, 12), b.pin("+5V", True)]),
-        ("3V3", [a.pin("3.3", True), (8, 8), (8, 13), b.pin("3.3", True)]),
-        ("GND", [a.pin("GND", True), (9, 9), (9, 14), b.pin("GND", True)]),
-        # ADC B -> ESP32
-        ("DB", [b.pin("OUT"), (9, 16), (9, 20), e("47")]),
     ])
+    if not SINGLE:
+        WIRES.extend([
+            # ADC A -> ADC B: clocks (staircase, the rightmost wire turns first)
+            ("MCLK", [a.pin("SCK"), (14, 9), (14, 14), b.pin("SCK")]),
+            ("LRCK", [a.pin("LRC"), (16, 10), (16, 15), b.pin("LRC")]),
+            ("BCK", [a.pin("BCK"), (18, 12), (18, 17), b.pin("BCK")]),
+            # ADC A -> ADC B: supply, from A's control header to B's
+            ("5VF", [a.pin("+5V", True), (7, 7), (7, 12), b.pin("+5V", True)]),
+            ("3V3", [a.pin("3.3", True), (8, 8), (8, 13), b.pin("3.3", True)]),
+            ("GND", [a.pin("GND", True), (9, 9), (9, 14), b.pin("GND", True)]),
+            # ADC B -> ESP32
+            ("DB", [b.pin("OUT"), (9, 16), (9, 20), e("47")]),
+        ])
     # Mode pins MD0, MD1, FMY to ground: slave mode, I2S format
-    for m in (a, b):
+    for m in ADCS:
         BRIDGES.append([m.pin("GND", True), m.pin("FMY", True)])
     check_layout()
 
@@ -346,7 +357,7 @@ def draw_components_side(svg):
     for row, names in (("top", ESP_PINS_TOP), ("bot", ESP_PINS_BOT)):
         for i, n in enumerate(names):
             x, y = pos(esp_pin(n, row))
-            used = n in ("VSYS", "GND", "3V3", "20", "22", "23", "26", "47")
+            used = n in ("VSYS", "GND", "3V3", "20", "22", "23", "26") or (n == "47" and not SINGLE)
             svg.add(f'<rect x="{px(x - 1.0)}" y="{px(y - 1.0)}" width="{px(2.0)}" '
                     f'height="{px(2.0)}" fill="{"#f5c84c" if used else "#8a96a3"}"/>')
             pin_label(svg, x, y, n, row == "top", "#e8f6ee" if used else "#9aa5b1")
@@ -413,6 +424,17 @@ NOTES = [
 ]
 
 
+NOTES_SINGLE = [
+    NOTES[0],
+    "ADC: solder both 6-pin headers into the board, analog inputs to the right.",
+    NOTES[2],
+    "The module passes 3.3 V from its 3.3V pin to its 3.3 pin (check with a meter).",
+] + NOTES[4:8] + [
+    "Needs firmware 1.3 or newer. One input is its default setting.",
+    "A second ADC can be added later, see perfboard.svg: nothing has to move.",
+]
+
+
 def legend(svg, x0, y0, col_w):
     def heading(x, y, s):
         svg.text(x, y, s, 16, anchor="start", weight="bold")
@@ -421,6 +443,10 @@ def legend(svg, x0, y0, col_w):
     y = y0 + 5.0
     items = list(NETS.items()) + [("_bridge", ("#8d99a6", "solder bridge / bare wire"))]
     for net, (color, desc) in items:
+        if SINGLE:
+            if net == "DB":
+                continue
+            desc = desc.replace("DATA A  OUT (ADC A)", "DATA  OUT")
         w = 7 if net == "_bridge" else 4.5
         svg.add(f'<line x1="{px(x0)}" y1="{px(y)}" x2="{px(x0 + 7)}" y2="{px(y)}" '
                 f'stroke="{color}" stroke-width="{w}" stroke-linecap="round"/>')
@@ -432,13 +458,13 @@ def legend(svg, x0, y0, col_w):
     y = y0 + 5.0
     for line in [
         "1 x Waveshare ESP32-P4-ETH(-M) with pin headers",
-        "2 x CJMCU-1808 (PCM1808) ADC module",
+        f"{1 if SINGLE else 2} x CJMCU-1808 (PCM1808) ADC module",
         "1 x perfboard 7 x 9 cm (24 x 31 holes)",
         "2 x female header 1 x 20, 2.54 mm",
         "R1, R2: 33 Ω, 1206 SMD",
         "L1: 10 µH axial inductor",
         "C1: 100 µF / 16 V electrolytic, 5 mm",
-        "4 x panel RCA (cinch) jack",
+        f"{2 if SINGLE else 4} x panel RCA (cinch) jack",
         "4 x M3 x 6 screws for the board",
         "4 x M3 x 10 screws for the lid",
     ]:
@@ -448,12 +474,15 @@ def legend(svg, x0, y0, col_w):
     x2 = x1 + col_w
     heading(x2, y0, "Notes")
     y = y0 + 5.0
-    for line in NOTES:
+    for line in NOTES_SINGLE if SINGLE else NOTES:
         svg.text(x2, y + 1.4, line, 13, anchor="start")
         y += 3.5
 
 
-def render():
+def render(single=False):
+    global SINGLE
+    SINGLE = single
+    out = OUT_SINGLE if single else OUT
     build_layout()
     gap = 26.0
     W = L.BOARD_W * 2 + gap + 16 + 24
@@ -462,7 +491,8 @@ def render():
     svg.add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {px(W)} {px(H)}" '
             f'width="{px(W)}" height="{px(H)}" font-family="Helvetica, Arial, sans-serif">')
     svg.add('<rect width="100%" height="100%" fill="#fbfaf6"/>')
-    svg.text(8, 10, "Rumble Jungle – perfboard", 24, anchor="start", weight="bold")
+    svg.text(8, 10, "Rumble Jungle – perfboard" + (" for one input" if single else ""), 24,
+             anchor="start", weight="bold")
     svg.text(8, 16.5, "7 x 9 cm perfboard, 24 x 31 holes, 2.54 mm grid. Modules on the component side, "
              "all wires on the solder side. Generated by hardware/perfboard.py.", 13,
              anchor="start", fill="#52606d")
@@ -476,11 +506,12 @@ def render():
         x += L.BOARD_W + gap
     legend(svg, 8, 28 + L.BOARD_H + 12, 62)
     svg.add("</svg>")
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w") as fh:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as fh:
         fh.write("\n".join(svg.parts))
-    print("wrote", os.path.relpath(OUT))
+    print("wrote", os.path.relpath(out))
 
 
 if __name__ == "__main__":
     render()
+    render(single=True)

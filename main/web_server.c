@@ -192,7 +192,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddStringToObject(o, "active_source", mixer_active_token(a.mix.active));
 
     cJSON *inputs = cJSON_AddArrayToObject(o, "inputs");
-    for (int i = 0; i < NUM_INPUTS; i++) {
+    for (int i = 0; i < (s.hw.two_inputs ? NUM_INPUTS : 1); i++) {
         cJSON *in = cJSON_CreateObject();
         cJSON_AddStringToObject(in, "name", s.audio.input[i].name);
         cJSON_AddNumberToObject(in, "level", (int)(a.mix.level_dbfs[i] * 10) / 10.0);

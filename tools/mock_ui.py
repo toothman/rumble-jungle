@@ -60,6 +60,7 @@ def switch(key, name, value):
     settings[key] = value
 
 
+switch("two_inputs", "Second Input", True)
 choice("source_mode", "Source Mode", "auto", [("auto", "Auto"), ("a", "Input A"), ("b", "Input B"), ("mix", "Mix")])
 choice("priority", "Priority Input", "a", [("a", "Input A"), ("b", "Input B")])
 for i, (label, trim, thr) in zip("ab", [("Turntable", 0.0, -50), ("CD Player", -3.0, -55)]):
@@ -119,9 +120,11 @@ def status_json():
         "stream_url": "http://192.168.1.50:8000/stream.aac",
         "listeners": 2 if state["sonos"] == "playing" and selected else 1,
         "clipping": False, "bitrate": int(settings["bitrate"]), "audio_running": True,
-        "active_source": {"a": "a", "b": "b", "mix": "mix"}.get(settings["source_mode"], "a"),
+        "active_source": {"b": "b", "mix": "mix"}.get(settings["source_mode"], "a")
+                         if settings["two_inputs"] else "a",
         "inputs": [{"name": settings["in_a_name"], "level": round(level_a, 1), "signal": True},
-                   {"name": settings["in_b_name"], "level": round(-72 + math.sin(t), 1), "signal": False}],
+                   {"name": settings["in_b_name"], "level": round(-72 + math.sin(t), 1), "signal": False}
+                   ][:2 if settings["two_inputs"] else 1],
         "mqtt": {"enabled": settings["mqtt_enabled"], "connected": settings["mqtt_enabled"], "error": "",
                  "device_id": "rumble_jungle_123456"},
         "sonos": {"state": state["sonos"] if selected else "idle", "error": ""},

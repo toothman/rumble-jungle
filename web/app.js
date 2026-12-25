@@ -249,11 +249,14 @@ function buildControls() {
   buildInputs();
 }
 
+// One card and one meter per input; input B only if a second ADC is fitted
 function buildInputs() {
+  const count = state.settings.two_inputs ? 2 : 1;
+  state.inputCount = count;
   const colors = ['bg-lime', 'bg-sky'];
-  let live = '<div class="card-title">Inputs</div><div class="mt-4 grid gap-4">';
+  let live = `<div class="card-title">${count > 1 ? 'Inputs' : 'Input'}</div><div class="mt-4 grid gap-4">`;
   let cards = '';
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < count; i++) {
     const id = 'ab'[i];
     live += `<div>
         <div class="mb-1.5 flex items-center gap-2 text-sm">
@@ -264,7 +267,7 @@ function buildInputs() {
         </div>
         <div class="meter"><div class="meter-fill" data-meter="${i}"></div><div class="meter-mark" data-thr="${i}"></div></div>
       </div>`;
-    cards += `<div class="card">
+    cards += `<div class="card ${count > 1 ? '' : 'md:col-span-2'}">
         <div class="flex items-center gap-3">
           <span class="grid size-9 place-items-center rounded-xl ${colors[i]} text-sm font-black text-night">${'AB'[i]}</span>
           <input class="input !bg-transparent !border-transparent !px-2 text-lg font-bold hover:!border-fern focus:!border-lime/70"
@@ -534,6 +537,10 @@ function render() {
   const s = state.settings;
   if (!s) return;
 
+  if ((s.two_inputs ? 2 : 1) !== state.inputCount) buildInputs();
+  $$('[data-two-inputs]').forEach(el => { el.hidden = !s.two_inputs; });
+  $$('[data-one-input]').forEach(el => { el.hidden = !!s.two_inputs; });
+
   $$('[data-key]').forEach(el => {
     const key = el.dataset.key, v = s[key];
     if (v === undefined || isEditing(el)) return;
@@ -614,11 +621,11 @@ function renderStatus() {
     disc.style.setProperty('--disc-label', style.color);
     disc.classList.toggle('animate-spin-slow', spinning);
   }
-  $('#disc-letter').textContent = style.letter;
+  $('#disc-letter').textContent = s.two_inputs || act !== 'a' ? style.letter : '';
   const name = act === 'a' ? inputName(0) : act === 'b' ? inputName(1) : act === 'mix' ? 'Mix' : 'Silence';
   $('#now-name').textContent = name;
   const prio = inputName(s.priority === 'b' ? 1 : 0);
-  $('#now-sub').textContent = {
+  $('#now-sub').textContent = !s.two_inputs ? (act === 'a' ? 'Playing' : 'Waiting for audio') : {
     auto: `Automatic · priority ${prio}`,
     a: `Fixed to ${inputName(0)}`,
     b: `Fixed to ${inputName(1)}`,

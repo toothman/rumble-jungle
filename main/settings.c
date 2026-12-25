@@ -166,6 +166,10 @@ static void build_fields(void)
     const float fmax = dsp_max_freq();
     char key[24], name[32];
 
+    /* Hardware - web UI only. Its own group, so that adding it did not
+     * reset the audio settings of existing devices                       */
+    add_bool("two_inputs", "Second Input", SG_HW, SF_NO_MQTT, OFS(hw.two_inputs), NULL);
+
     /* Source selection */
     add_enum("source_mode", "Source Mode", SG_AUDIO, 0, OFS(audio.source_mode),
              k_mode_tokens, k_mode_labels, 4, "mdi:source-branch");
@@ -329,6 +333,12 @@ static void defaults_sonos(sonos_settings_t *s)
     s->autostop = DEFAULT_SONOS_AUTOSTOP;
 }
 
+static void defaults_hw(hw_settings_t *h)
+{
+    memset(h, 0, sizeof(*h));
+    h->two_inputs = DEFAULT_TWO_INPUTS;
+}
+
 static inline void *field_ptr(settings_t *s, const setting_field_t *f)
 {
     return (uint8_t *)s + f->offset;
@@ -451,6 +461,7 @@ static const group_desc_t k_groups[] = {
     { "net",    SG_NET,    offsetof(settings_t, net),    sizeof(net_settings_t),    (void (*)(void *))defaults_net },
     { "stream", SG_STREAM, offsetof(settings_t, stream), sizeof(stream_settings_t), (void (*)(void *))defaults_stream },
     { "sonos",  SG_SONOS,  offsetof(settings_t, sonos),  sizeof(sonos_settings_t),  (void (*)(void *))defaults_sonos },
+    { "hw",     SG_HW,     offsetof(settings_t, hw),     sizeof(hw_settings_t),     (void (*)(void *))defaults_hw },
 };
 #define NUM_GROUPS (sizeof(k_groups) / sizeof(k_groups[0]))
 
@@ -566,7 +577,27 @@ void settings_init(void)
     nvs_handle_t h = 0;
     if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) != ESP_OK) h = 0;
     for (size_t i = 0; i < NUM_GROUPS; i++) load_group(h, &k_groups[i]);
-    if (h) nvs_close(h);
+
+    /* First start of this firmware: there is no "hw" group yet. A device
+     * that already has settings was built with two inputs and keeps them;
+     * a new one starts with the default. Stored right away, so that the
+     * question never comes up again.                                      */
+    bool first_start = true, has_settings = false;
+    if (h) {
+        size_t len = 0;
+        first_start = nvs_get_blob(h, "hw", NULL, &len) != ESP_OK;
+        for (size_t i = 0; i < NUM_GROUPS && !has_settings; i++) {
+            has_settings = nvs_get_blob(h, k_groups[i].key, NULL, &len) == ESP_OK;
+        }
+        nvs_close(h);
+    }
+    if (first_start) {
+        if (has_settings) {
+            ESP_LOGI(TAG, "Updated from an older firmware: keeping two inputs");
+            s_set.hw.two_inputs = true;
+        }
+        save_groups(SG_HW, &s_set);
+    }
 
     clamp_all(&s_set);
     s_boot = s_set;

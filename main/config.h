@@ -81,6 +81,8 @@
  * Defaults for runtime settings
  * ========================================================================== */
 
+#define DEFAULT_TWO_INPUTS      0       /* one ADC; devices updated from a
+                                           firmware before 1.3 keep two    */
 #define DEFAULT_HOSTNAME        "rumble-jungle"
 #define DEFAULT_DEVICE_NAME     "Rumble Jungle"
 #define DEFAULT_INPUT_A_NAME    "Aux 1"

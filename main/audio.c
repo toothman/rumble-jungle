@@ -6,6 +6,9 @@
  *                          +-> mixer -> rumble/EQ/gain -> limiter -> AAC -> stream server
  *   ADC B (I2S1, slave) ---+
  *
+ * ADC B is optional (setting "two_inputs"). Both controllers always run;
+ * without the second ADC the mixer ignores whatever the open pin reads.
+ *
  * I2S0 generates MCLK, BCK and LRC for both ADCs. I2S1 runs as slave on the
  * same BCK/LRC pins, so both inputs are sampled by the same clock edges.
  */
@@ -267,10 +270,8 @@ static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
 {
     settings_t s;
     settings_get(&s);
-    if (groups & SG_AUDIO) {
-        dsp_configure(&s.audio.dsp);
-        mixer_configure(&s.audio);
-    }
+    if (groups & SG_AUDIO) dsp_configure(&s.audio.dsp);
+    if (groups & (SG_AUDIO | SG_HW)) mixer_configure(&s.audio, s.hw.two_inputs);
     if (groups & SG_STREAM) s_bitrate_req = settings_bitrate_bps(s.stream.bitrate);
 }
 
@@ -279,7 +280,7 @@ void audio_start(void)
     settings_t s;
     settings_get(&s);
     dsp_init(&s.audio.dsp);
-    mixer_configure(&s.audio);
+    mixer_configure(&s.audio, s.hw.two_inputs);
     settings_add_listener(on_settings, NULL);
 
     xTaskCreatePinnedToCore(audio_task, "audio", 16384, NULL,

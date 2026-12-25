@@ -3,6 +3,8 @@
  * Source selection for the two inputs: input trim, level metering, signal
  * detection, automatic switching and click-free cross-fading.
  *
+ * With one input there is nothing to select: input A is on air.
+ *
  * Auto mode: the input that is playing stays on air until it goes silent
  * (no interruptions). When it stops and the other input is playing, the
  * mixer switches over. If both start at the same time, the priority input
@@ -22,8 +24,10 @@ typedef struct {
     active_source_t active;
 } mixer_status_t;
 
-/* Applies the audio settings (trim, thresholds, mode, timing). Any task. */
-void mixer_configure(const audio_settings_t *a);
+/* Applies the audio settings (trim, thresholds, mode, timing). Any task.
+ * With one input, input B is ignored: it is never on air, never has a
+ * signal, and the source mode does not matter.                           */
+void mixer_configure(const audio_settings_t *a, bool two_inputs);
 
 /* Fades both inputs in from silence, e.g. after an I2S resync. */
 void mixer_fade_in(void);

@@ -27,6 +27,7 @@ typedef enum {
     SG_NET    = 1 << 2,
     SG_STREAM = 1 << 3,
     SG_SONOS  = 1 << 4,
+    SG_HW     = 1 << 5,
 } settings_group_t;
 
 typedef enum { SET_FROM_BOOT, SET_FROM_WEB, SET_FROM_MQTT, SET_FROM_DEVICE } settings_source_t;
@@ -80,11 +81,16 @@ typedef struct {
 } sonos_settings_t;
 
 typedef struct {
+    bool two_inputs;                    /* a second ADC (input B) is fitted   */
+} hw_settings_t;
+
+typedef struct {
     audio_settings_t  audio;
     mqtt_settings_t   mqtt;
     net_settings_t    net;
     stream_settings_t stream;
     sonos_settings_t  sonos;
+    hw_settings_t     hw;
 } settings_t;
 
 typedef enum { F_BOOL, F_FLOAT, F_INT, F_ENUM, F_STR } field_type_t;

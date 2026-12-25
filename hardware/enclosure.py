@@ -3,8 +3,9 @@
 """
 Rumble Jungle - 3D printable enclosure.
 
-Generates hardware/stl/box.stl and hardware/stl/lid.stl. Everything is
-parametric: edit the values below and run
+Generates hardware/stl/box.stl and hardware/stl/lid.stl, plus
+hardware/stl/box-single.stl for a device with one ADC: the same box with two
+RCA holes instead of four (the lid fits both). Everything is parametric: edit the values below and run
 
     python3 -m venv .venv && .venv/bin/pip install -r hardware/requirements.txt
     .venv/bin/python hardware/enclosure.py
@@ -55,6 +56,7 @@ BOSS_DEPTH = 14.0
 RCA_HOLE_D = 8.0            # panel RCA jack: thread diameter plus a little (measure yours!)
 RCA_Z = 29.0                # jack centre above the bottom
 RCA_X = (17.0, 35.0, 53.0, 71.0)   # 18 mm apart, clear of the board screws and the lid boss
+RCA_X_SINGLE = (35.0, 53.0)        # box-single.stl: one stereo input
 RCA_LABEL_DZ = RCA_HOLE_D / 2 + 4.75    # labels above and below the jacks
 
 USB_W, USB_H = 14.0, 9.0    # opening for the USB-C plug overmould
@@ -142,7 +144,8 @@ def lid_boss_positions():
     return [(h, 18.0), (h, 58.0), (IN_X - h, h), (IN_X - h, IN_Y - h)]
 
 
-def make_box():
+def make_box(single=False):
+    rca_x = RCA_X_SINGLE if single else RCA_X
     outer = rrect(IN_X + 2 * WALL, IN_Y + 2 * WALL, CORNER_R).translate((-WALL, -WALL))
     inner = rrect(IN_X, IN_Y, max(CORNER_R - WALL, 0.5))
     shell = outer.extrude(WALL_TOP) - inner.extrude(WALL_TOP).translate((0, 0, FLOOR))
@@ -183,14 +186,15 @@ def make_box():
     shell -= usb.rotate((90, 0, 90)).translate((-WALL - 1, uy, uz))
 
     # RCA jacks (back wall)
-    for x in RCA_X:
+    for x in rca_x:
         shell -= m3d.Manifold.cylinder(WALL + 2, RCA_HOLE_D / 2).rotate((-90, 0, 0)) \
             .translate((x, -WALL - 1, RCA_Z))
 
     # Labels
-    shell -= wall_text("AUX 1", 4.5, "back", (RCA_X[0] + RCA_X[1]) / 2, RCA_Z + RCA_LABEL_DZ)
-    shell -= wall_text("AUX 2", 4.5, "back", (RCA_X[2] + RCA_X[3]) / 2, RCA_Z + RCA_LABEL_DZ)
-    for i, x in enumerate(RCA_X):
+    for i in range(0, len(rca_x), 2):
+        label = "AUX" if single else f"AUX {i // 2 + 1}"
+        shell -= wall_text(label, 4.5, "back", (rca_x[i] + rca_x[i + 1]) / 2, RCA_Z + RCA_LABEL_DZ)
+    for i, x in enumerate(rca_x):
         shell -= wall_text("L" if i % 2 == 0 else "R", 4.0, "back", x, RCA_Z - RCA_LABEL_DZ)
     shell -= wall_text("USB", 4.0, "left", uy, uz + USB_H / 2 + 4.5)
     shell -= wall_text("LAN · PoE", 4.0, "right", ry0 + RJ45_W / 2, ESP_TOP - 0.5 - 4.5)
@@ -280,6 +284,7 @@ def main():
     # Lid is printed top side up: move it next to the box on the build plate
     save_stl(b.translate((WALL, WALL, 0)), os.path.join(OUT, "box.stl"))
     save_stl(lid.translate((WALL, WALL, 0)), os.path.join(OUT, "lid.stl"))
+    save_stl(make_box(single=True).translate((WALL, WALL, 0)), os.path.join(OUT, "box-single.stl"))
     bb = b.bounding_box()
     print(f"box: {bb[3]-bb[0]:.1f} x {bb[4]-bb[1]:.1f} x {bb[5]-bb[2]:.1f} mm, "
           f"lid {LID + EMBOSS:.1f} mm; inner {IN_X:.1f} x {IN_Y:.1f} x {IN_Z:.1f} mm")
