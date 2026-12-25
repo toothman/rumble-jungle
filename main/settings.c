@@ -226,6 +226,18 @@ static void build_fields(void)
     add_str("stream_name", "Stream Name", SG_STREAM, SF_CONFIG, OFS(stream.name),
             SZ(stream.name), v_nonempty, "mdi:radio");
 
+    /* Sonos - the speaker itself is selected in the web UI only */
+    add_str("sonos_ip", "Sonos Speaker", SG_SONOS, SF_NO_MQTT, OFS(sonos.ip), SZ(sonos.ip),
+            v_ip_or_empty, NULL);
+    add_str("sonos_name", "Sonos Room", SG_SONOS, SF_NO_MQTT, OFS(sonos.name), SZ(sonos.name),
+            NULL, NULL);
+    add_str("sonos_uuid", "Sonos UUID", SG_SONOS, SF_NO_MQTT, OFS(sonos.uuid), SZ(sonos.uuid),
+            NULL, NULL);
+    add_bool("sonos_autoplay", "Sonos Auto Play", SG_SONOS, SF_CONFIG, OFS(sonos.autoplay),
+             "mdi:play-circle-outline");
+    add_bool("sonos_autostop", "Sonos Auto Stop", SG_SONOS, SF_CONFIG, OFS(sonos.autostop),
+             "mdi:stop-circle-outline");
+
     /* MQTT - web UI only */
     const uint16_t m = SF_NO_MQTT;
     add_bool("mqtt_enabled", "MQTT", SG_MQTT, m, OFS(mqtt.enabled), NULL);
@@ -307,6 +319,14 @@ static void defaults_stream(stream_settings_t *s)
         if (k_bitrates[i] == DEFAULT_AAC_BITRATE) s->bitrate = i;
     }
     strlcpy(s->name, DEFAULT_STREAM_NAME, sizeof(s->name));
+}
+
+static void defaults_sonos(sonos_settings_t *s)
+{
+    memset(s, 0, sizeof(*s));
+    /* Nothing happens until a speaker is selected */
+    s->autoplay = DEFAULT_SONOS_AUTOPLAY;
+    s->autostop = DEFAULT_SONOS_AUTOSTOP;
 }
 
 static inline void *field_ptr(settings_t *s, const setting_field_t *f)
@@ -430,6 +450,7 @@ static const group_desc_t k_groups[] = {
     { "mqtt",   SG_MQTT,   offsetof(settings_t, mqtt),   sizeof(mqtt_settings_t),   (void (*)(void *))defaults_mqtt },
     { "net",    SG_NET,    offsetof(settings_t, net),    sizeof(net_settings_t),    (void (*)(void *))defaults_net },
     { "stream", SG_STREAM, offsetof(settings_t, stream), sizeof(stream_settings_t), (void (*)(void *))defaults_stream },
+    { "sonos",  SG_SONOS,  offsetof(settings_t, sonos),  sizeof(sonos_settings_t),  (void (*)(void *))defaults_sonos },
 };
 #define NUM_GROUPS (sizeof(k_groups) / sizeof(k_groups[0]))
 

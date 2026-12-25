@@ -1,5 +1,5 @@
-# Builds the firmware on every push and pull request and checks that the
-# committed web UI assets match the sources in web/.
+# Builds the firmware on every push and pull request, runs the host tests and
+# checks that the committed web UI assets match the sources in web/.
 name: Build
 
 on:
@@ -22,6 +22,13 @@ jobs:
               exit 1
             fi
           done
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tests
+        run: ./test/run.sh
 
   firmware:
     runs-on: ubuntu-latest

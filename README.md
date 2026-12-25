@@ -13,11 +13,12 @@ Ethernet cable.
 
 The ESP32-P4 captures two stereo inputs (Aux 1 and Aux 2) and automatically puts the one that
 is playing on air. The audio passes a rumble filter and a parametric equalizer, is encoded to
-AAC and served as an HTTP stream. A web UI and MQTT with Home Assistant discovery give you
-control over everything.
+AAC and served as an HTTP stream. Sonos speakers start by themselves when the needle drops and
+stop when the record ends. A web UI and MQTT with Home Assistant discovery give you control
+over everything.
 
 <p align="center">
-  <img src="docs/screenshot-mobile.png" alt="Rumble Jungle web UI on a phone: live level meters, parametric equalizer and input settings for streaming vinyl to Sonos" width="100%">
+  <img src="docs/screenshot-mobile.png" alt="Rumble Jungle web UI on a phone: live level meters, parametric equalizer and Sonos speaker selection for streaming vinyl to Sonos" width="100%">
 </p>
 
 ```
@@ -26,22 +27,26 @@ Aux 1 (e.g. turntable + preamp) -> PCM1808 A --+
 Aux 2 (e.g. cassette deck) -----> PCM1808 B --+                   |                                |
                                                     Web UI (port 80)              HTTP stream (port 8000)
                                                     MQTT -> Home Assistant        -> Sonos, VLC, ...
+                                                    Sonos remote control (UPnP)
 ```
 
 **Contents:** [Features](#features) · [Why](#why-rumble-jungle) · [Hardware](#hardware) ·
 [Wiring](#wiring) · [Perfboard and enclosure](#perfboard-and-enclosure) ·
 [Build and flash](#build-and-flash) · [First start](#first-start) · [Web UI](#web-ui) ·
-[Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
+[Sonos](#for-sonos-users) · [Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
 [FAQ](#faq) · [Troubleshooting](#troubleshooting)
 
 > **Status:** runs on a Waveshare ESP32-P4-ETH (chip rev. 3.2): Ethernet, web UI, AAC stream with
-> several listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset.
+> several listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset,
+> starting and stopping Sonos speakers (tested with Sonos software 98.1).
 > Audio capture with real PCM1808 modules has not been verified yet. Feedback and fixes welcome.
 
 ## Features
 
 - **Two inputs, one stream.** *Auto* puts whichever input is playing on air. You can also fix
   the source to A or B, or mix both. Switching cross-fades without clicks.
+- **Made for Sonos.** Pick a speaker in the web UI once. From then on it starts when a record
+  plays and stops when the record ends, without TuneIn, Home Assistant or the Sonos app.
 - **Active source everywhere.** The web UI, MQTT and Home Assistant all show which input is on
   air (by default `Aux 1` or `Aux 2`, renamable, plus `Mix` or `None`).
 - **Sound shaping.** 4th-order rumble filter, 5-band parametric EQ with a live response curve,
@@ -60,8 +65,8 @@ running Icecast and Darkice. Rumble Jungle is a small dedicated box instead:
 
 - **Boots in seconds and has no SD card** to corrupt. Pull the plug whenever you like.
 - **One cable.** Power and network both come over Ethernet (PoE); there is no Wi-Fi to drop out.
-- **It knows when a record is playing.** Signal detection picks the input, and Home Assistant
-  can switch your speakers on and off with the music.
+- **It knows when a record is playing.** Signal detection picks the input and switches your
+  Sonos speakers on and off with the music.
 - **Made for vinyl:** rumble filter, equalizer and limiter are built in.
 - **Cheap, common parts**, a perfboard layout and a 3D printable case are included.
 
@@ -277,8 +282,9 @@ revision < 3 need `esp_audio_codec` < 2.6 in `main/idf_component.yml` and the op
    log, which prints the web UI and stream URLs.
 3. Name your inputs on the **Inputs** page, then set each signal threshold: play something and
    watch the meter, then set the yellow mark between the noise floor and the music level.
-4. Play **http://&lt;ip&gt;:8000/stream.aac** in VLC to check the stream, then on your speakers.
-5. Optional: enable MQTT on the **Connect** page. Home Assistant picks the device up
+4. Play **http://&lt;ip&gt;:8000/stream.aac** in VLC to check the stream.
+5. Sonos: pick your speaker on the **Connect** page, see [For Sonos users](#for-sonos-users).
+6. Optional: enable MQTT on the **Connect** page. Home Assistant picks the device up
    automatically.
 
 Give the board a fixed address (DHCP reservation or a static IP on the Connect page), so the
@@ -286,14 +292,14 @@ stream URL never changes.
 
 ## Web UI
 
-<p align="center"><img src="docs/screenshot-desktop.png" alt="Rumble Jungle web UI on a desktop: active source, level meters, equalizer response curve and stream URL" width="100%"></p>
+<p align="center"><img src="docs/screenshot-desktop.png" alt="Rumble Jungle web UI on a desktop: active source, level meters, stream URL and the button that stops the Sonos speaker" width="100%"></p>
 
 | Page | What you can do |
 |---|---|
-| **Live** | See which input is on air, switch the source (Auto / A / B / Mix), live level meters, stream URL with copy button, listener count |
+| **Live** | See which input is on air, switch the source (Auto / A / B / Mix), live level meters, stream URL with copy button, listener count, play or stop the Sonos speaker |
 | **Sound** | Equalizer with response curve (tap a band to tune frequency and Q), rumble filter, output gain, auto headroom, clipping indicator |
 | **Inputs** | Input names, trim, signal thresholds drawn over the live meter, priority, crossfade and on/off delays |
-| **Connect** | MQTT broker, credentials, topics, device name; hostname, DHCP or static IP |
+| **Connect** | Sonos speaker, auto play and auto stop; MQTT broker, credentials, topics, device name; hostname, DHCP or static IP |
 | **System** | Stream bitrate and station name, device info, firmware update, restart, factory reset |
 
 Changes save immediately. Changes made via MQTT or Home Assistant show up in an open browser
@@ -310,6 +316,34 @@ within a second. Network changes take effect after a restart; the UI offers one.
 An input counts as **playing** when its level stays above its threshold for the *signal on*
 delay (default 1.5 s). It counts as **silent** after the *signal off* delay (default 20 s,
 which bridges the gaps between tracks). Levels are measured after the input trim.
+
+## For Sonos users
+
+Open the **Connect** page. The device searches the network for Sonos speakers; pick one from
+the list. That is all:
+
+| Situation | What happens |
+|---|---|
+| A record starts | The speaker starts playing the stream. If it does not answer, the device tries again twice, 5 s apart. |
+| The record ends | The speaker stops after the *signal off* delay, but only if it is still playing the Rumble Jungle stream. TV sound or other music is never stopped. |
+| You stop the speaker or play something else during a record | That is respected. The speaker starts again with the next record (or the next side). |
+| The speaker is in a group or a stereo pair | The whole group plays. |
+| The speaker gets a new IP address | It is found again by its ID. |
+
+- **Auto play takes over the speaker**, even if it is playing something else: needle down,
+  music on. Switch off *Start when a record plays* if you prefer to start it yourself.
+- *Play now* and *Stop* on the Connect page and the button on the Live page control the speaker
+  by hand. The station name from the **System** page is what the Sonos app shows.
+- "A record plays" means signal on the input that is on air. With the source fixed to input A,
+  music on input B does not start the speaker.
+- **Speakers in another network (VLAN)** are not found by the search. Open *Enter IP address
+  manually* and type the address of the speaker; this works if your router lets the device
+  reach the speaker on port 1400 and the speaker reach the device on port 8000.
+- Sonos Ace headphones cannot be selected; they are not part of the Sonos network.
+- Without a selected speaker the feature is off and the device sends nothing to your speakers.
+
+The device talks to the speakers directly over the local UPnP interface (port 1400), the same
+one the Sonos app uses. No account and no cloud are involved.
 
 ## Home Assistant
 
@@ -334,6 +368,7 @@ user of the Mosquitto add-on). A device **Rumble Jungle** appears automatically 
 | Rumble Filter, Rumble Filter Frequency | switch, number | Subsonic filter |
 | Output Gain, Auto Headroom | number, switch | Output level |
 | Stream Bitrate, Stream Name | select, text | Stream settings |
+| Sonos Auto Play, Sonos Auto Stop | switch | Start and stop the selected Sonos speaker with the music |
 | Clipping | binary sensor | The limiter is active (lower the gain) |
 | Listeners | sensor | Connected players |
 | Stream URL, IP Address, Uptime | sensor | Diagnostics |
@@ -343,7 +378,8 @@ The device page links to the web UI. Entity names follow the input names you set
 
 ### Example automations
 
-Start the living room speakers when a record plays, stop them when it ends:
+Sonos speakers do not need an automation, see [For Sonos users](#for-sonos-users). For other
+players: start the living room speakers when a record plays, stop them when it ends:
 
 ```yaml
 alias: Rumble Jungle starts living room
@@ -398,7 +434,8 @@ Any MQTT client can use the same topics. Below the base topic (default `rumble_j
 Settings: `source_mode` (`Auto`, `Input A`, `Input B`, `Mix`; or `auto`, `a`, `b`, `mix`),
 `priority`, `in_a_name`, `in_a_trim`, `in_a_threshold`, `in_b_*`, `signal_on_ms`,
 `signal_off_ms`, `xfade_ms`, `rumble`, `rumble_freq`, `eq`, `eq<N>_gain`, `eq<N>_freq`,
-`eq<N>_q`, `output_gain`, `auto_headroom`, `bitrate`, `stream_name`.
+`eq<N>_q`, `output_gain`, `auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`,
+`sonos_autostop`. The Sonos speaker itself is selected in the web UI.
 
 ```
 rumble_jungle/source_mode/set   -> Mix
@@ -415,18 +452,27 @@ The web UI uses a small JSON API, which you can also use from scripts:
 
 | Request | Purpose |
 |---|---|
-| `GET /api/status` | Live status: active source, levels, listeners, network, MQTT state |
+| `GET /api/status` | Live status: active source, levels, listeners, network, MQTT and Sonos state |
 | `GET /api/settings` | All settings plus metadata (ranges, options) |
 | `PATCH /api/settings` | Change settings: `{"source_mode": "auto", "eq2_gain": 3.5}` |
 | `POST /api/eq/reset` | Flat equalizer |
+| `GET /api/sonos` | Result of the last speaker search: `{"scanning", "scanned", "speakers": [{"name", "ip", "uuid"}]}` |
+| `POST /api/sonos/scan` | Search for Sonos speakers (takes about 3 s, poll `GET /api/sonos`) |
+| `POST /api/sonos/play`, `POST /api/sonos/stop` | Start or stop the stream on the selected speaker; `409` if none is selected |
 | `POST /api/restart` | Restart |
 | `POST /api/factory_reset` | Erase all settings, body `{"confirm": "RESET"}` |
 | `POST /api/ota` | Firmware image as the raw request body |
 
 ```sh
 curl -X PATCH http://rumble-jungle.local/api/settings -d '{"source_mode":"b"}'
+curl -X POST http://rumble-jungle.local/api/sonos/play
 curl --data-binary @build/rumble_jungle.bin http://rumble-jungle.local/api/ota
 ```
+
+The Sonos speaker is a setting like any other: `sonos_ip`, `sonos_name` and `sonos_uuid` (set
+all three from an entry of `GET /api/sonos`, or only `sonos_ip` and clear the other two).
+`/api/status` reports `"sonos": {"state", "error"}` with the states `idle`, `starting`,
+`playing`, `stopping` and `error`.
 
 The stream itself is served on port 8000: `http://<ip>:8000/stream.aac` (ADTS AAC-LC, stereo).
 Up to 4 players can listen at the same time.
@@ -473,12 +519,25 @@ firmware build needs neither Node.js nor internet. After editing `web/`, run:
 The script downloads the Tailwind standalone CLI on first use (no Node.js required) and writes
 `main/www/*.gz`. CI fails if the committed assets do not match the sources.
 
+To work on the UI without hardware, `python3 tools/mock_ui.py` serves `web/` with a simulated
+device at http://localhost:8080/. The screenshots in `docs/` are taken from it.
+
+## Tests
+
+```sh
+./test/run.sh                 # host tests (plain C, no ESP-IDF needed), also run by CI
+python3 tools/mock_sonos.py   # a Sonos household for trying the Sonos feature without speakers
+```
+
+The mock household answers the speaker search and the UPnP calls, and opens the stream like a
+speaker would. Run it on a computer in the same network as the device.
+
 ## FAQ
 
 **Can I play vinyl on Sonos without a Sonos Port, Amp or Five?**
-That is what this project is for. Sonos plays the stream like an internet radio station:
-`http://<ip>:8000/stream.aac`. The easiest way to start it is from Home Assistant, see
-[Example automations](#example-automations).
+That is what this project is for. Sonos plays the stream like an internet radio station. Pick
+your speaker in the web UI and it starts whenever a record plays, see
+[For Sonos users](#for-sonos-users). There is nothing to set up in the Sonos app.
 
 **Which players work?**
 Anything that plays an AAC (ADTS) radio stream over HTTP should work: Sonos, VLC, Home
@@ -511,6 +570,9 @@ Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC s
 | Hum or hiss | Filter the 5 V supply of the ADCs (see Wiring), keep a turntable's ground at the preamp, use shielded cables. |
 | Clipping lights up | Lower the input trim or the output gain, or enable auto headroom. |
 | Source keeps switching | Raise the threshold of the noisy input, or increase the signal off delay. |
+| The Sonos search finds nothing | The speakers must be in the same network as the device. Across VLANs, enter the IP address of the speaker by hand (Connect page). |
+| Sonos: "Speaker not reachable" | The speaker is off or has a new address and does not answer the search. Press *Search* and pick it again. |
+| Sonos: "Speaker cannot open the stream" | The speaker cannot reach the device on port 8000 (firewall, VLAN), or 4 players are already listening. |
 | Home Assistant shows no device | Check the MQTT state on the Connect page. Discovery prefix must match HA (default `homeassistant`). |
 | Can't reach the UI after a network change | Use the new static IP. If it is unknown or wrong, erase the settings with `idf.py erase-flash` and flash again; the device starts with DHCP. |
 
@@ -529,16 +591,22 @@ main/
   stream_server.c   HTTP audio stream, one sender task per listener
   web_server.c      web UI, JSON API, OTA
   mqtt_ha.c         MQTT and Home Assistant discovery
+  sonos.c           Sonos: speaker search, auto play and auto stop (UPnP)
+  sonos_xml.c       the little XML that takes, without ESP-IDF dependencies
   network.c         Ethernet, static IP, mDNS
   www/              built web UI (generated by tools/build_web.sh)
 web/                web UI sources (HTML, JS, Tailwind CSS)
-tools/build_web.sh  builds web/ into main/www/
+tools/
+  build_web.sh      builds web/ into main/www/
+  mock_ui.py        web UI with a simulated device
+  mock_sonos.py     simulated Sonos household
+test/               host tests (test/run.sh)
 hardware/
   perfboard.py      perfboard drawing (docs/perfboard.svg)
   enclosure.py      3D printed box (hardware/stl/*.stl)
   layout.py         board geometry shared by both
 partitions.csv      two 4 MB OTA app slots
-.github/workflows/  CI: firmware build and web asset check
+.github/workflows/  CI: firmware build, host tests and web asset check
 ```
 
 ## License

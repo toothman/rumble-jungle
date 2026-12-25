@@ -4,9 +4,9 @@
  *
  * Captures two line-level sources from two PCM1808 ADCs, picks the one that
  * is playing (or mixes them), runs it through a rumble filter and an
- * equalizer, encodes it to AAC and serves it as an HTTP radio stream (e.g.
- * for Sonos). Everything is configurable in the web UI and via MQTT, with
- * Home Assistant discovery.
+ * equalizer, encodes it to AAC and serves it as an HTTP radio stream. A
+ * Sonos speaker is started and stopped with the music. Everything is
+ * configurable in the web UI and via MQTT, with Home Assistant discovery.
  */
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
@@ -24,6 +24,7 @@
 #include "stream_server.h"
 #include "web_server.h"
 #include "mqtt_ha.h"
+#include "sonos.h"
 
 #define ROLLBACK_TIMEOUT_MS 60000
 
@@ -86,6 +87,7 @@ void app_main(void)
     /* All services bind to any address and work as soon as an IP arrives */
     stream_server_start();
     audio_start();
+    sonos_start();
     web_server_start();
     mqtt_ha_start();
 

@@ -7,6 +7,10 @@
  *   GET  /api/settings        all settings + field metadata
  *   PATCH/POST /api/settings  partial update {"key": value, ...}
  *   POST /api/eq/reset        flat EQ
+ *   GET  /api/sonos           Sonos speakers found by the last search
+ *   POST /api/sonos/scan      search for speakers (runs in the background)
+ *   POST /api/sonos/play      start the stream on the selected speaker
+ *   POST /api/sonos/stop      stop it
  *   POST /api/restart         restart
  *   POST /api/factory_reset   {"confirm":"RESET"}
  *   POST /api/ota             raw firmware image (.bin)
@@ -30,6 +34,7 @@
 #include "network.h"
 #include "stream_server.h"
 #include "mqtt_ha.h"
+#include "sonos.h"
 #include "web_server.h"
 
 #define MAX_BODY       8192
@@ -204,6 +209,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddStringToObject(m, "error", m_err);
     cJSON_AddStringToObject(m, "device_id", mqtt_ha_device_id());
 
+    cJSON_AddItemToObject(o, "sonos", sonos_status_json());
+
     cJSON_AddNumberToObject(o, "heap_free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(o, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     cJSON_AddNumberToObject(o, "settings_rev", settings_rev());
@@ -277,6 +284,28 @@ static esp_err_t eq_reset_handler(httpd_req_t *req)
 {
     settings_reset_eq(SET_FROM_WEB);
     return send_settings(req);
+}
+
+static esp_err_t sonos_get_handler(httpd_req_t *req)
+{
+    return send_json(req, sonos_speakers_json());
+}
+
+static esp_err_t sonos_scan_handler(httpd_req_t *req)
+{
+    sonos_request_scan();
+    return send_ok(req);
+}
+
+/* user_ctx: true = play, false = stop */
+static esp_err_t sonos_control_handler(httpd_req_t *req)
+{
+    settings_t s;
+    settings_get(&s);
+    if (!s.sonos.ip[0]) return send_error(req, "409 Conflict", "no Sonos speaker selected");
+    if (req->user_ctx) sonos_request_play();
+    else               sonos_request_stop();
+    return send_ok(req);
 }
 
 static esp_err_t restart_handler(httpd_req_t *req)
@@ -371,7 +400,7 @@ void web_server_start(void)
     cfg.core_id = NET_TASK_CORE;
     cfg.task_priority = 5;
     cfg.max_open_sockets = 6;
-    cfg.max_uri_handlers = 16;
+    cfg.max_uri_handlers = 20;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 10;
     cfg.send_wait_timeout = 10;
@@ -392,6 +421,10 @@ void web_server_start(void)
         { .uri = "/api/settings",      .method = HTTP_PATCH, .handler = settings_patch_handler },
         { .uri = "/api/settings",      .method = HTTP_POST,  .handler = settings_patch_handler },
         { .uri = "/api/eq/reset",      .method = HTTP_POST,  .handler = eq_reset_handler },
+        { .uri = "/api/sonos",         .method = HTTP_GET,   .handler = sonos_get_handler },
+        { .uri = "/api/sonos/scan",    .method = HTTP_POST,  .handler = sonos_scan_handler },
+        { .uri = "/api/sonos/play",    .method = HTTP_POST,  .handler = sonos_control_handler, .user_ctx = (void *)true },
+        { .uri = "/api/sonos/stop",    .method = HTTP_POST,  .handler = sonos_control_handler, .user_ctx = (void *)false },
         { .uri = "/api/restart",       .method = HTTP_POST,  .handler = restart_handler },
         { .uri = "/api/factory_reset", .method = HTTP_POST,  .handler = factory_reset_handler },
         { .uri = "/api/ota",           .method = HTTP_POST,  .handler = ota_handler },

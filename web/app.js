@@ -20,6 +20,7 @@ const state = {
   band: null,       // selected EQ band (0-based) or null
   dirtyForms: new Set(),
   offline: false,
+  sonos: null,      // result of the last speaker search
 };
 
 /* ------------------------------------------------------------------ API */
@@ -164,6 +165,7 @@ function showTab() {
   $$('[data-tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === id));
   window.scrollTo({ top: 0 });
   schedulePoll(0);
+  if (id === 'connect' && !state.sonos) loadSonos();
 }
 
 /* --------------------------------------------------------------- Sliders */
@@ -412,6 +414,116 @@ function drawEq() {
   svg.classList.toggle('opacity-40', !state.settings.eq && !state.settings.rumble);
 }
 
+/* ----------------------------------------------------------------- Sonos */
+
+// The saved speaker stays in the list even if the search does not find it
+function sonosOptions() {
+  const s = state.settings;
+  const list = [...(state.sonos?.speakers || [])];
+  const known = list.some(sp => (s.sonos_uuid ? sp.uuid === s.sonos_uuid : sp.ip === s.sonos_ip));
+  if (s.sonos_ip && !known) {
+    list.unshift({ name: s.sonos_name || s.sonos_ip, ip: s.sonos_ip, uuid: s.sonos_uuid });
+  }
+  return list;
+}
+
+const sonosId = sp => sp.uuid || sp.ip;
+const sonosRoom = () => state.settings.sonos_name || state.settings.sonos_ip;
+
+function renderSonos() {
+  const s = state.settings, st = state.status?.sonos, so = state.sonos;
+  const selected = !!s.sonos_ip;
+  const scanning = !!so?.scanning;
+
+  const sel = $('#sonos-select');
+  if (document.activeElement !== sel) {
+    const list = sonosOptions();
+    // Two rooms may share a name (e.g. after a reset): show the address too
+    const dup = name => list.filter(sp => sp.name === name).length > 1;
+    const html = `<option value="">${list.length || selected ? 'None' : scanning ? 'Searching…' : 'No speaker found'}</option>` +
+      list.map(sp => `<option value="${esc(sonosId(sp))}">${esc(sp.name || sp.ip)}${dup(sp.name) ? ` (${esc(sp.ip)})` : ''}</option>`).join('');
+    if (sel.dataset.html !== html) {
+      sel.dataset.html = html;
+      sel.innerHTML = html;
+    }
+    sel.value = selected ? (s.sonos_uuid || s.sonos_ip) : '';
+  }
+
+  const btn = $('#sonos-scan');
+  btn.disabled = scanning;
+  btn.textContent = scanning ? 'Searching…' : 'Search';
+
+  const found = so?.speakers?.length || 0;
+  $('#sonos-hint').textContent = scanning ? 'Looking for speakers on the network…'
+    : !so?.scanned ? ''
+    : found ? `${found} speaker${found === 1 ? '' : 's'} found. Stereo pairs and groups play together.`
+    : 'No speaker answered. Speakers in another network (VLAN) cannot be found; enter the IP address of the speaker below.';
+  if (so?.scanned && !scanning && !found && !selected) $('#sonos-manual').open = true;
+
+  const ip = $('#sonos-ip');
+  if (document.activeElement !== ip && !ip.value) ip.placeholder = s.sonos_ip || '192.168.1.60';
+
+  // Status line
+  const text = {
+    idle: `${sonosRoom()} is ready`,
+    starting: `Starting ${sonosRoom()}…`,
+    playing: `Playing on ${sonosRoom()}`,
+    stopping: `Stopping ${sonosRoom()}…`,
+    error: st?.error || 'Error',
+  }[st?.state] || '';
+  const color = { playing: 'bg-lime', starting: 'bg-sun animate-pulse', stopping: 'bg-sun animate-pulse', error: 'bg-ember' }[st?.state] || 'bg-mist/40';
+  $('#sonos-dot').className = `size-2.5 shrink-0 rounded-full ${selected ? color : 'bg-mist/40'}`;
+  const line = $('#sonos-state');
+  line.textContent = selected ? text : 'No speaker selected';
+  line.className = selected && st?.state === 'error' ? 'text-ember' : 'text-mist';
+  $$('[data-sonos-btn]').forEach(b => { b.disabled = !selected; });
+
+  // Live page
+  $('#live-sonos').hidden = !selected;
+  $('#live-hint').hidden = selected;
+  if (selected) {
+    const on = st?.state === 'playing' || st?.state === 'starting';
+    const live = $('#live-sonos-btn');
+    live.textContent = on ? `Stop ${sonosRoom()}` : `Play on ${sonosRoom()}`;
+    live.dataset.action = on ? 'sonos-stop' : 'sonos-play';
+    live.className = on ? 'btn-ghost' : 'btn-primary';
+    const note = $('#live-sonos-state');
+    note.textContent = st?.state === 'error' ? st.error : st?.state === 'starting' ? 'Starting…' : on ? 'Playing' : '';
+    note.className = `min-w-0 flex-1 text-xs ${st?.state === 'error' ? 'text-ember' : 'text-mist'}`;
+  }
+}
+
+// Loads the result of the speaker search and follows a running one. The
+// first time the Connect page opens, a search starts by itself.
+let sonosTimer;
+async function loadSonos(scan = false) {
+  clearTimeout(sonosTimer);
+  try {
+    if (scan) await api('POST', '/api/sonos/scan');
+    state.sonos = await api('GET', '/api/sonos');
+    if (scan) state.sonos.scanning = true;
+    if (!state.sonos.scanned && !state.sonos.scanning) return loadSonos(true);
+  } catch (e) {
+    if (scan) toast(e.message, 'error');
+  }
+  if (state.settings) renderSonos();
+  if (state.sonos?.scanning) sonosTimer = setTimeout(loadSonos, 700);
+}
+
+async function selectSonos(id) {
+  const sp = sonosOptions().find(o => sonosId(o) === id);
+  await save({ sonos_ip: sp?.ip || '', sonos_name: sp?.name || '', sonos_uuid: sp?.uuid || '' });
+}
+
+async function sonosControl(action) {
+  try {
+    await api('POST', `/api/sonos/${action}`);
+    schedulePoll(300);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 /* ---------------------------------------------------------------- Render */
 
 function isEditing(el) {
@@ -542,6 +654,7 @@ function renderStatus() {
   $('#net-ip').textContent = st.ip || '—';
   $('#net-gw').textContent = st.gateway || '—';
   $('#net-mac').textContent = st.mac;
+  renderSonos();
 
   // System page
   const up = st.uptime_s, d = Math.floor(up / 86400), h = Math.floor(up / 3600) % 24, mi = Math.floor(up / 60) % 60;
@@ -577,7 +690,8 @@ async function poll() {
     } else {
       renderStatus();
     }
-    const fast = ['live', 'inputs'].includes(currentTab());
+    const busy = ['starting', 'stopping'].includes(st.sonos?.state);
+    const fast = ['live', 'inputs'].includes(currentTab()) || busy;
     schedulePoll(fast ? 400 : 1500);
   } catch {
     setOffline(true);
@@ -660,6 +774,8 @@ function bindEvents() {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'eq-reset') {
       try { applySettings(await api('POST', '/api/eq/reset')); toast('Equalizer flat'); } catch (err) { toast(err.message, 'error'); }
+    } else if (action === 'sonos-play' || action === 'sonos-stop') {
+      sonosControl(action.slice(6));
     } else if (action === 'restart') {
       if (await ask({ title: 'Restart device?', text: 'The stream stops for a few seconds.', ok: 'Restart' })) {
         await api('POST', '/api/restart').catch(() => {});
@@ -674,6 +790,16 @@ function bindEvents() {
   });
 
   $('#btn-copy').addEventListener('click', () => copyText($('#stream-url').textContent));
+
+  $('#sonos-scan').addEventListener('click', () => loadSonos(true));
+  $('#sonos-select').addEventListener('change', e => { e.target.blur(); selectSonos(e.target.value); });
+  $('#sonos-ip-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = $('#sonos-ip'), ip = input.value.trim();
+    if (!ip) return;
+    // Name and UUID are filled in by the device once it has reached the speaker
+    if (await save({ sonos_ip: ip, sonos_name: '', sonos_uuid: '' })) input.value = '';
+  });
 
   $('form[data-form="mqtt"]').addEventListener('submit', async e => {
     e.preventDefault();

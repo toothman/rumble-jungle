@@ -447,7 +447,7 @@ static void on_mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *da
 static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
 {
     if (groups & SG_MQTT) s_reconfigure = true;
-    if (groups & (SG_AUDIO | SG_STREAM)) s_states_dirty = true;
+    if (groups & (SG_AUDIO | SG_STREAM | SG_SONOS)) s_states_dirty = true;
 }
 
 /* ------------------------------------------------------------------------ */

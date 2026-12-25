@@ -26,9 +26,10 @@ typedef enum {
     SG_MQTT   = 1 << 1,
     SG_NET    = 1 << 2,
     SG_STREAM = 1 << 3,
+    SG_SONOS  = 1 << 4,
 } settings_group_t;
 
-typedef enum { SET_FROM_BOOT, SET_FROM_WEB, SET_FROM_MQTT } settings_source_t;
+typedef enum { SET_FROM_BOOT, SET_FROM_WEB, SET_FROM_MQTT, SET_FROM_DEVICE } settings_source_t;
 
 typedef struct {
     char  name[24];
@@ -71,10 +72,19 @@ typedef struct {
 } stream_settings_t;
 
 typedef struct {
+    char ip[16];                        /* selected speaker, "" = none        */
+    char name[32];                      /* room name                          */
+    char uuid[32];                      /* finds the speaker after an IP change */
+    bool autoplay;                      /* start it when a source plays       */
+    bool autostop;                      /* stop it when the source is silent  */
+} sonos_settings_t;
+
+typedef struct {
     audio_settings_t  audio;
     mqtt_settings_t   mqtt;
     net_settings_t    net;
     stream_settings_t stream;
+    sonos_settings_t  sonos;
 } settings_t;
 
 typedef enum { F_BOOL, F_FLOAT, F_INT, F_ENUM, F_STR } field_type_t;

@@ -103,6 +103,9 @@
 #define DEFAULT_AAC_BITRATE     192000
 #define DEFAULT_STREAM_NAME     "Rumble Jungle"
 
+#define DEFAULT_SONOS_AUTOPLAY  1       /* only once a speaker is selected  */
+#define DEFAULT_SONOS_AUTOSTOP  1
+
 /* ==========================================================================
  * Ports, stream and timing
  * ========================================================================== */
