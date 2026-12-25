@@ -1,5 +1,7 @@
 # Rumble Jungle: stream a turntable to anywhere (including Sonos) with an ESP32-P4
 
+**English** · [Deutsch](README.de.md)
+
 [![Build](https://github.com/toothman/rumble-jungle/actions/workflows/build.yml/badge.svg)](https://github.com/toothman/rumble-jungle/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![ESP-IDF 5.5](https://img.shields.io/badge/ESP--IDF-5.5-red.svg)](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32p4/)
