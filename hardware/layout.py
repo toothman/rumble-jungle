@@ -3,7 +3,8 @@
 Shared geometry of the Rumble Jungle perfboard (used by perfboard.py and
 enclosure.py). Units are mm, origin is the top-left corner of the perfboard
 seen from the component side, x to the right, y down (towards the front of
-the box). Grid positions are (row, col).
+the box). The Ethernet wall of the box is on the left, the USB-C wall on the
+right. Grid positions are (row, col).
 """
 
 # Paper perfboard sold as "7 x 9 cm": 24 x 31 holes at 2.54 mm. The outline
@@ -31,15 +32,16 @@ def hy(row):
 
 
 # Waveshare ESP32-P4-ETH: 78 x 21 mm, 2 x 20 pins, rows 17.78 mm apart.
-# It sits rotated so that the RJ45 points right and the pin 21..40 row faces
-# the ADCs. Pin 40 is 4.67 mm from the USB-C edge.
+# It sits rotated so that the RJ45 points left and the pin 1..20 row faces
+# the ADCs. Pin 1 is 4.67 mm from the USB-C edge; the RJ45 end hangs over
+# the left edge of the perfboard (negative x).
 ESP_LEN, ESP_W, ESP_T = 78.0, 21.0, 1.6
 ESP_STACK = 8.5 + 2.5               # female header + plastic of the board's male pins
-ESP_COL = 2                         # column of pin 40 / pin 1
-ESP_ROW_TOP = 23                    # row of pins 40..21
-ESP_ROW_BOT = ESP_ROW_TOP + 7       # row of pins 1..20
-ESP_X0 = hx(ESP_COL) - 4.67         # USB-C edge
-ESP_Y0 = hy(ESP_ROW_TOP) - 1.61     # long edge on the pin 21..40 side
-RJ45_X0, RJ45_LEN = ESP_LEN - 22.0, 22.0
-RJ45_Y0 = 1.61                      # RJ45 body from the pin 21..40 edge
-USB_YC = 11.7                       # USB-C centre from the pin 21..40 edge
+ESP_COL = 2                         # column of pin 20 / pin 21
+ESP_ROW_TOP = 23                    # row of pins 20..1
+ESP_ROW_BOT = ESP_ROW_TOP + 7       # row of pins 21..40
+ESP_X0 = hx(ESP_COL + 19) + 4.67 - ESP_LEN   # RJ45 face
+ESP_Y0 = hy(ESP_ROW_TOP) - 1.61     # long edge on the pin 1..20 side
+RJ45_LEN = 22.0
+RJ45_Y0 = 2.69                      # RJ45 body from the pin 1..20 edge
+USB_YC = 9.3                        # USB-C centre from the pin 1..20 edge

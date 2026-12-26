@@ -133,34 +133,35 @@ Board wird nicht benutzt.
 ### Pinbelegung der Stiftleiste (Waveshare ESP32-P4-ETH)
 
 Das Board hat eine Stiftleiste mit 2 x 20 Pins (Raspberry-Pi-Pico-Layout). Pin 1 liegt neben
-der USB-C-Buchse. Die mit **◀** markierten Pins nutzt Rumble Jungle; sie liegen alle in der
-rechten Reihe. Mit einem Eingang gibt es nur ADC A, und GPIO47 bleibt frei.
+der USB-C-Buchse. Die markierten Pins nutzt Rumble Jungle: Die Audiosignale liegen in der
+linken Reihe, die Versorgung in der rechten. Mit einem Eingang gibt es nur ADC A, und GPIO19
+bleibt frei.
 
 ```
-                   USB-C
-              ┌────────────┐
-    GPIO54  1 │ ●        ● │ 40 VBUS
-    GPIO19  2 │ ●        ● │ 39 VSYS    ◀ 5 V für die ADCs
-       GND  3 │ ●        ● │ 38 GND     ◀ Masse für die ADCs
-    GPIO18  4 │ ●        ● │ 37 3V3_EN  (offen lassen)
-    GPIO17  5 │ ●        ● │ 36 3V3     ◀ 3,3 V für die ADCs
-    GPIO16  6 │ ●        ● │ 35 GPIO20  ◀ MCLK   -> SCK von A und B
-    GPIO15  7 │ ●        ● │ 34 GPIO21
-       GND  8 │ ●        ● │ 33 GND
-    GPIO14  9 │ ●        ● │ 32 GPIO22  ◀ LRCK   -> LRC von A und B
-     GPIO6 10 │ ●        ● │ 31 GPIO23  ◀ DATA A <- OUT von ADC A
-     GPIO5 11 │ ●        ● │ 30 RUN (Reset)
-     GPIO4 12 │ ●        ● │ 29 GPIO26  ◀ BCK    -> BCK von A und B
-       GND 13 │ ●        ● │ 28 GND
-     GPIO3 14 │ ●        ● │ 27 GPIO27
-     GPIO2 15 │ ●        ● │ 26 GPIO32
- GPIO8 SCL 16 │ ●        ● │ 25 GPIO33
- GPIO7 SDA 17 │ ●        ● │ 24 GPIO46
-       GND 18 │ ●        ● │ 23 GND
-    GPIO24 19 │ ●        ● │ 22 GPIO47  ◀ DATA B <- OUT von ADC B (zwei Eingänge)
-    GPIO25 20 │ ●        ● │ 21 GPIO48
-              └────────────┘
-                 RJ45 / PoE
+                                              USB-C
+                                         ┌────────────┐
+                               GPIO54  1 │ ●        ● │ 40 VBUS
+DATA B <- OUT von ADC B   ▶    GPIO19  2 │ ●        ● │ 39 VSYS   ◀ 5 V für die ADCs
+                                  GND  3 │ ●        ● │ 38 GND    ◀ Masse für die ADCs
+                               GPIO18  4 │ ●        ● │ 37 3V3_EN (offen lassen)
+                               GPIO17  5 │ ●        ● │ 36 3V3    ◀ 3,3 V für die ADCs
+                               GPIO16  6 │ ●        ● │ 35 GPIO20
+                               GPIO15  7 │ ●        ● │ 34 GPIO21
+                                  GND  8 │ ●        ● │ 33 GND
+BCK    -> BCK von A und B ▶    GPIO14  9 │ ●        ● │ 32 GPIO22
+                                GPIO6 10 │ ●        ● │ 31 GPIO23
+DATA A <- OUT von ADC A   ▶     GPIO5 11 │ ●        ● │ 30 RUN (reset)
+LRCK   -> LRC von A und B ▶     GPIO4 12 │ ●        ● │ 29 GPIO26
+                                  GND 13 │ ●        ● │ 28 GND
+MCLK   -> SCK von A und B ▶     GPIO3 14 │ ●        ● │ 27 GPIO27
+                                GPIO2 15 │ ●        ● │ 26 GPIO32
+                            GPIO8 SCL 16 │ ●        ● │ 25 GPIO33
+                            GPIO7 SDA 17 │ ●        ● │ 24 GPIO46
+                                  GND 18 │ ●        ● │ 23 GND
+                               GPIO24 19 │ ●        ● │ 22 GPIO47
+                               GPIO25 20 │ ●        ● │ 21 GPIO48
+                                         └────────────┘
+                                            RJ45 / PoE
 ```
 
 Die Pinbelegung stammt vom Bestückungsdruck im
@@ -177,11 +178,11 @@ Eingang verdrahtest du die Spalte von ADC A und ignorierst die letzte Spalte.**
 
 | Signal | ESP32-P4-Pin (Stiftleiste) | PCM1808 **A** | PCM1808 **B** (zwei Eingänge) |
 |---|---|---|---|
-| Master-Takt 11,29 MHz | GPIO20 (35) | SCK | SCK |
-| Bit-Takt 2,82 MHz | GPIO26 (29) | BCK | BCK |
-| Wort-Takt 44,1 kHz | GPIO22 (32) | LRC | LRC |
-| Audiodaten A | GPIO23 (31) | OUT | – |
-| Audiodaten B | GPIO47 (22) | – | OUT |
+| Master-Takt 11,29 MHz | GPIO3 (14) | SCK | SCK |
+| Bit-Takt 2,82 MHz | GPIO14 (9) | BCK | BCK |
+| Wort-Takt 44,1 kHz | GPIO4 (12) | LRC | LRC |
+| Audiodaten A | GPIO5 (11) | OUT | – |
+| Audiodaten B | GPIO19 (2) | – | OUT |
 | 5 V Analogversorgung | VSYS (39) | 5V | 5V |
 | 3,3 V Digitalversorgung | 3V3 (36) | 3.3V | 3.3V |
 | Masse | GND (38) | GND | GND |
@@ -191,11 +192,11 @@ Eingang verdrahtest du die Spalte von ADC A und ignorierst die letzte Spalte.**
 ```mermaid
 flowchart LR
     subgraph ESP["ESP32-P4-ETH-M"]
-        MCLK["GPIO20 MCLK"]
-        BCK["GPIO26 BCK"]
-        WS["GPIO22 LRCK"]
-        DA["GPIO23 DATA A"]
-        DB["GPIO47 DATA B"]
+        MCLK["GPIO3 MCLK"]
+        BCK["GPIO14 BCK"]
+        WS["GPIO4 LRCK"]
+        DA["GPIO5 DATA A"]
+        DB["GPIO19 DATA B"]
         P5["VSYS 5 V"]
         P3["3V3"]
         G["GND"]
@@ -247,24 +248,27 @@ Seiten.
 
 Elf Drähte, und keiner kreuzt einen anderen. Der ADC sitzt direkt über dem ESP32, seine
 Signalleiste liegt in einer Flucht mit den ESP32-Pins, sodass die Taktdrähte etwa 5 mm lang
-sind.
+sind. Die beiden Versorgungsdrähte beginnen an der anderen Pinreihe des ESP32, verlassen den
+Raum zwischen den beiden Reihen nach links und laufen an der linken Kante nach oben.
 
 ### Platine mit zwei Eingängen
 
 <p align="center"><img src="docs/perfboard.svg" alt="Lochraster-Layout für den ESP32-P4-ETH und zwei PCM1808-ADC-Module: Bestückungsseite, Lötseite, Drahtfarben und Stückliste" width="100%"></p>
 
 Dieselbe Platine, ergänzt um **ADC B** oberhalb von ADC A, nach rechts versetzt, sodass seine
-Drähte an der zweiten Stiftleiste von A vorbeilaufen. Von der Platine mit einem Eingang wandert
+Signalleiste direkt neben der zweiten Stiftleiste von A liegt: 3,3 V und Masse brauchen nur
+einen kurzen Sprung. Von der Platine mit einem Eingang wandert
 nichts; du kannst den zweiten ADC und seine sieben Drähte also später ergänzen.
 
 ### Hinweise für beide Platinen
 
 - **Ausrichtung der Platine:** Aufdruck 1 bis 7 an der rechten Kante, Buchstaben A bis E an der
   unteren Kante. Der ESP32 belegt die letzten acht Reihen, seine RJ45-Buchse ragt über die
-  rechte Kante.
-- Die I2S-Pins der Firmware sind für dieses Layout gewählt (BCK an GPIO26, DATA B an GPIO47).
+  linke Kante, und seine Pins 1 bis 20 zeigen zu den ADCs.
+- Die I2S-Pins der Firmware sind für dieses Layout gewählt (GPIO3, 4, 5, 14 und 19).
 - **MD0, MD1 und FMY** sind auf jedem Modul nach GND gebrückt (Slave-Modus, I2S-Format).
-- Die 5-V-Versorgung der ADCs läuft über **L1 + C1**, die flach unter dem ESP32 liegen.
+- Die 5-V-Versorgung der ADCs läuft über **L1 + C1**, die flach unter dem ESP32 liegen. L1
+  liegt quer über dem 3,3-V-Draht, der auf der anderen Seite der Platine läuft.
   **R1/R2** (33 Ω, 1206 SMD) liegen auf der Lötseite in der einen freien Reihe zwischen ADC A
   und dem ESP32, in den Leitungen MCLK und BCK; eine einfache Drahtbrücke geht auch.
 - **Die Buchsenleisten sind Pflicht.** Sie heben den ESP32 11 mm über die Platine. Das schafft
@@ -301,8 +305,9 @@ Drucke Box und Deckel in PLA oder PETG mit 0,2 mm Schichthöhe und ohne Stützen
 Öffnung nach oben, den Deckel mit dem Logo nach oben. Für ein zweifarbiges Logo das Filament
 bei 2,4 mm wechseln.
 
-Zusammenbau: Alles außer dem ESP32 einlöten, dann die Platine etwa 1 cm rechts von ihrem Platz
-in die Box absenken, nach links unter die zwei Deckelschrauben-Sockel schieben und
+Zusammenbau: Alles außer dem ESP32 einlöten. Mit den Cinch-Löchern hinten liegt die
+Ethernet-Öffnung links, wie in den Zeichnungen. Die Platine etwa 1 cm links von ihrem Platz in
+die Box absenken, nach rechts unter die zwei Deckelschrauben-Sockel schieben und
 festschrauben. Zuletzt den ESP32 aufstecken (seine Kante verdeckt die beiden vorderen
 Schrauben), dann die Cinch-Buchsen einsetzen.
 
@@ -699,9 +704,9 @@ Ja, AAC-LC mit 128 bis 320 kbit/s (Standard 192), kodiert aus dem 24-Bit-Signal 
 | Problem | Lösung |
 |---|---|
 | Keine Weboberfläche, keine IP im Log | Ethernet-Kabel / PoE-Switch prüfen. Das Log zeigt `Link up`, wenn der PHY verbunden ist. |
-| Eingang stumm (Pegel −120 dB) | Verdrahtung von MCLK/BCK/LRC prüfen und ob FMT/MD0/MD1 auf Low liegen. An GPIO20 sollten ~11,3 MHz messbar sein. |
+| Eingang stumm (Pegel −120 dB) | Verdrahtung von MCLK/BCK/LRC prüfen und ob FMT/MD0/MD1 auf Low liegen. An GPIO3 sollten ~11,3 MHz messbar sein. |
 | Der zweite Eingang taucht nicht auf | Auf der Seite Inputs *Second input* einschalten. Ein neues Gerät startet mit einem Eingang. |
-| (Zwei Eingänge) Eingang A funktioniert, Eingang B ist stumm | Der zweite I2S-Controller liest seine Takte von denselben Pins. Auf manchen Boards funktioniert dieser interne Loopback womöglich nicht: `PIN_I2S_B_BCLK` / `PIN_I2S_B_WS` in `main/config.h` auf zwei freie GPIOs setzen (z. B. 27 und 32) und sie mit Drahtbrücken an GPIO26 / GPIO22 legen. |
+| (Zwei Eingänge) Eingang A funktioniert, Eingang B ist stumm | Der zweite I2S-Controller liest seine Takte von denselben Pins. Auf manchen Boards funktioniert dieser interne Loopback womöglich nicht: `PIN_I2S_B_BCLK` / `PIN_I2S_B_WS` in `main/config.h` auf zwei freie GPIOs setzen (z. B. 15 und 16) und sie mit Drahtbrücken an GPIO14 / GPIO4 legen. |
 | Brummen oder Rauschen | Die 5-V-Versorgung der ADCs filtern (siehe Verdrahtung), die Masse des Plattenspielers am Vorverstärker lassen, abgeschirmte Kabel verwenden. |
 | Clipping leuchtet | Eingangs-Trim oder Ausgangspegel senken oder Auto-Headroom einschalten. |
 | Musik wird nicht erkannt, oder der Lautsprecher stoppt zwischen den Titeln | Die Signalschwelle auf der Seite Inputs senken oder die Ausschaltverzögerung erhöhen. |

@@ -36,23 +36,24 @@ NETS = {
     "5V":   ("#d64545", "5 V (VSYS) before the filter"),
     "5VF":  ("#f0803c", "5 V filtered, ADC analog supply"),
     "3V3":  ("#e8b90c", "3.3 V, ADC digital supply"),
-    "MCLK": ("#2f80ed", "MCLK  GPIO20 -> SCK"),
-    "BCK":  ("#9b51e0", "BCK  GPIO26 -> BCK"),
-    "LRCK": ("#27ae60", "LRCK  GPIO22 -> LRC"),
-    "DA":   ("#00a3a3", "DATA A  OUT (ADC A) -> GPIO23"),
-    "DB":   ("#e0569b", "DATA B  OUT (ADC B) -> GPIO47"),
+    "MCLK": ("#2f80ed", "MCLK  GPIO3 -> SCK"),
+    "BCK":  ("#9b51e0", "BCK  GPIO14 -> BCK"),
+    "LRCK": ("#27ae60", "LRCK  GPIO4 -> LRC"),
+    "DA":   ("#00a3a3", "DATA A  OUT (ADC A) -> GPIO5"),
+    "DB":   ("#e0569b", "DATA B  OUT (ADC B) -> GPIO19"),
 }
 
 # --------------------------------------------------------------------------
 # The modules
 # --------------------------------------------------------------------------
 
-# ESP32-P4-ETH header, seen from the top with the RJ45 to the right:
-# row ESP_ROW_TOP carries pins 40..21 from left to right, ESP_ROW_BOT 1..20.
-ESP_PINS_TOP = ["VBUS", "VSYS", "GND", "3V3_EN", "3V3", "20", "21", "GND", "22",
-                "23", "RUN", "26", "GND", "27", "32", "33", "46", "GND", "47", "48"]
-ESP_PINS_BOT = ["54", "19", "GND", "18", "17", "16", "15", "GND", "14", "6",
-                "5", "4", "GND", "3", "2", "8", "7", "GND", "24", "25"]
+# ESP32-P4-ETH header, seen from the top with the RJ45 to the left:
+# row ESP_ROW_TOP carries pins 20..1 from left to right, ESP_ROW_BOT 21..40.
+ESP_PINS_TOP = ["25", "24", "GND", "7", "8", "2", "3", "GND", "4", "5",
+                "6", "14", "GND", "15", "16", "17", "18", "GND", "19", "54"]
+ESP_PINS_BOT = ["48", "47", "GND", "46", "33", "32", "27", "GND", "26", "RUN", "23",
+                "22", "GND", "21", "20", "3V3", "3V3_EN", "GND", "VSYS", "VBUS"]
+ESP_USED = ("VSYS", "3V3", "GND", "3", "4", "5", "14")      # plus 19 with two ADCs
 
 
 def esp_pin(name, row="top"):
@@ -116,33 +117,37 @@ def build_layout():
         group.clear()
     # ADC A sits right above the ESP32 with its signal header lined up with
     # the ESP32 pins. ADC B sits above A, shifted right by five columns, so
-    # its wires pass beside A's control header. All wires run on the solder
-    # side and none of them cross.
+    # its signal header ends up right next to A's control header. All wires
+    # run on the solder side and none of them cross.
     a = Adc("ADC", "Aux", 21, 7) if SINGLE else Adc("ADC A", "Aux 1", 21, 7)
     b = Adc("ADC B", "Aux 2", 10, 12)
     ADCS.extend([a] if SINGLE else [a, b])
 
     e = esp_pin
     COMPONENTS.extend([
-        ("L1", "L", "10µH", (24, 3), (24, 7)),
-        ("C1", "C", "100µF", (26, 3), (27, 3)),
+        ("L1", "L", "10µH", (27, 20), (27, 16)),
+        ("C1", "C", "100µF", (27, 3), (28, 3)),
         ("R1", "R", "33Ω", (22, 8), (22, 9)),
         ("R2", "R", "33Ω", (22, 12), (22, 13)),
     ])
     WIRES.extend([
-        # Supply: VSYS -> L1 -> C1 under the ESP32, filtered 5 V up the left
-        ("5V", [e("VSYS"), (24, 3)]),
-        ("5VF", [(24, 7), (26, 7), (26, 1), (12, 1), (12, 7), a.pin("+5V", True)]),
-        ("GND", [(27, 3), (27, 4), e("GND", "bot")]),
+        # Supply: VSYS and 3V3 are in the far pin row. VSYS -> L1 -> C1 under
+        # the ESP32; L1 lies across the 3.3 V wire, which runs on the other
+        # side of the board. Both supplies leave between the two pin rows on
+        # the left and run up the two edge columns: 3.3 V reaches ADC A's
+        # control header from below, filtered 5 V from above.
+        ("5V", [e("VSYS", "bot"), (27, 20)]),
+        ("5VF", [(27, 16), (27, 0), (10, 0), (10, 7), a.pin("+5V", True)]),
+        ("GND", [(28, 3), (28, 4), e("GND", "bot")]),
         ("GND", [e("GND"), (13, 4), (13, 9), a.pin("GND", True)]),
-        ("3V3", [a.pin("3.3V"), (21, 6), e("3V3")]),
+        ("3V3", [e("3V3", "bot"), (25, 17), (25, 1), (12, 1), (12, 8), a.pin("3.3", True)]),
         # ESP32 -> ADC A (one free row between them: R1 and R2 lie in it)
         ("MCLK", [a.pin("SCK"), (22, 9)]),
-        ("MCLK", [(22, 8), (22, 7), e("20")]),
-        ("LRCK", [a.pin("LRC"), e("22")]),
-        ("DA", [a.pin("OUT"), e("23")]),
+        ("MCLK", [(22, 8), e("3")]),
+        ("LRCK", [a.pin("LRC"), e("4")]),
+        ("DA", [a.pin("OUT"), e("5")]),
         ("BCK", [a.pin("BCK"), (22, 12)]),
-        ("BCK", [(22, 13), e("26")]),
+        ("BCK", [(22, 13), e("14")]),
     ])
     if not SINGLE:
         WIRES.extend([
@@ -150,12 +155,13 @@ def build_layout():
             ("MCLK", [a.pin("SCK"), (14, 9), (14, 14), b.pin("SCK")]),
             ("LRCK", [a.pin("LRC"), (16, 10), (16, 15), b.pin("LRC")]),
             ("BCK", [a.pin("BCK"), (18, 12), (18, 17), b.pin("BCK")]),
-            # ADC A -> ADC B: supply, from A's control header to B's
+            # ADC A -> ADC B: 5 V to B's control header, 3.3 V and ground
+            # from A's control header to B's signal header in the next row
             ("5VF", [a.pin("+5V", True), (7, 7), (7, 12), b.pin("+5V", True)]),
-            ("3V3", [a.pin("3.3", True), (8, 8), (8, 13), b.pin("3.3", True)]),
-            ("GND", [a.pin("GND", True), (9, 9), (9, 14), b.pin("GND", True)]),
+            ("3V3", [a.pin("3.3", True), (10, 8), b.pin("3.3V")]),
+            ("GND", [a.pin("FMY", True), (11, 13), b.pin("GND")]),
             # ADC B -> ESP32
-            ("DB", [b.pin("OUT"), (9, 16), (9, 20), e("47")]),
+            ("DB", [b.pin("OUT"), (9, 16), (9, 20), e("19")]),
         ])
     # Mode pins MD0, MD1, FMY to ground: slave mode, I2S format
     for m in ADCS:
@@ -164,8 +170,8 @@ def build_layout():
 
 
 # Nets of the pins a wire may touch. Everything else is off limits.
-ESP_NETS = {"VSYS": "5V", "3V3": "3V3", "20": "MCLK", "22": "LRCK", "23": "DA",
-            "26": "BCK", "47": "DB"}
+ESP_NETS = {"VSYS": "5V", "3V3": "3V3", "3": "MCLK", "4": "LRCK", "5": "DA",
+            "14": "BCK", "19": "DB"}
 ADC_NETS = {"+5V": "5VF", "3.3": "3V3", "3.3V": "3V3", "GND": "GND", "MD0": "GND",
             "MD1": "GND", "FMY": "GND", "SCK": "MCLK", "LRC": "LRCK", "BCK": "BCK"}
 PAD_NETS = {"L1": ("5V", "5VF"), "C1": ("5VF", "GND"), "R1": ("MCLK", "MCLK"),
@@ -345,19 +351,19 @@ def draw_components_side(svg):
     ex, ey = L.ESP_X0, L.ESP_Y0
     svg.add(f'<rect x="{px(ex)}" y="{px(ey)}" width="{px(L.ESP_LEN)}" height="{px(L.ESP_W)}" '
             f'rx="5" fill="#1b2430" fill-opacity="0.82" stroke="#0b1016" stroke-width="1.5"/>')
-    svg.add(f'<rect x="{px(ex + L.RJ45_X0)}" y="{px(ey + L.RJ45_Y0)}" width="{px(L.RJ45_LEN)}" '
+    svg.add(f'<rect x="{px(ex)}" y="{px(ey + L.RJ45_Y0)}" width="{px(L.RJ45_LEN)}" '
             f'height="{px(16.7)}" rx="2" fill="#b9bec4" stroke="#6b7280"/>')
-    svg.text(ex + L.RJ45_X0 + L.RJ45_LEN / 2, ey + L.RJ45_Y0 + 9.5, "RJ45 / PoE", 13, weight="bold",
+    svg.text(ex + L.RJ45_LEN / 2, ey + L.RJ45_Y0 + 9.5, "RJ45 / PoE", 13, weight="bold",
              fill="#1f2933")
-    svg.add(f'<rect x="{px(ex - 0.6)}" y="{px(ey + L.USB_YC - 4.5)}" width="{px(7.4)}" '
+    svg.add(f'<rect x="{px(ex + L.ESP_LEN - 6.8)}" y="{px(ey + L.USB_YC - 4.5)}" width="{px(7.4)}" '
             f'height="{px(9)}" rx="2" fill="#b9bec4" stroke="#6b7280"/>')
-    svg.text(ex + 3.4, ey + L.USB_YC, "USB-C", 10, fill="#1f2933", weight="bold", rotate=-90)
-    svg.text(ex + 40, ey + L.ESP_W / 2 + 1.5, "Waveshare ESP32-P4-ETH", 15, weight="bold",
+    svg.text(ex + L.ESP_LEN - 2.6, ey + L.USB_YC, "USB-C", 10, fill="#1f2933", weight="bold", rotate=-90)
+    svg.text(ex + 46.5, ey + L.ESP_W / 2 - 2.2, "Waveshare ESP32-P4-ETH", 15, weight="bold",
              fill="#e8f6ee")
     for row, names in (("top", ESP_PINS_TOP), ("bot", ESP_PINS_BOT)):
         for i, n in enumerate(names):
             x, y = pos(esp_pin(n, row))
-            used = n in ("VSYS", "GND", "3V3", "20", "22", "23", "26") or (n == "47" and not SINGLE)
+            used = n in ESP_USED or (n == "19" and not SINGLE)
             svg.add(f'<rect x="{px(x - 1.0)}" y="{px(y - 1.0)}" width="{px(2.0)}" '
                     f'height="{px(2.0)}" fill="{"#f5c84c" if used else "#8a96a3"}"/>')
             pin_label(svg, x, y, n, row == "top", "#e8f6ee" if used else "#9aa5b1")
@@ -412,15 +418,15 @@ def draw_components_side(svg):
 
 
 NOTES = [
-    "ESP32: plug it into two 1 x 20 female headers (pins 40..21 towards the ADCs).",
+    "ESP32: two 1 x 20 female headers, RJ45 to the left, pins 1..20 towards the ADCs.",
     "ADCs: solder both 6-pin headers into the board, analog inputs to the right.",
     "MD0, MD1, FMY bridged to GND: slave mode, I2S format.",
-    "Each module passes 3.3 V from its 3.3V pin to its 3.3 pin (check with a meter).",
+    "Each module joins its 3.3 pin to its 3.3V pin (check with a meter).",
     "R1, R2: 1206 SMD across two pads on the solder side (or a wire bridge).",
-    "L1, C1 sit under the ESP32: lay them flat (max. 8 mm high).",
+    "L1, C1 sit under the ESP32, flat (max. 8 mm high). L1 bridges the 3.3 V wire.",
     "Board: silkscreen 1..7 down the right edge, A..E along the bottom.",
     "Audio: shielded cable from RIN, –, LIN to the RCA jacks; shield to – only.",
-    "Needs firmware 1.1 or newer (BCK on GPIO26, DATA B on GPIO47).",
+    "Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5, 14 and 19).",
 ]
 
 
@@ -428,9 +434,9 @@ NOTES_SINGLE = [
     NOTES[0],
     "ADC: solder both 6-pin headers into the board, analog inputs to the right.",
     NOTES[2],
-    "The module passes 3.3 V from its 3.3V pin to its 3.3 pin (check with a meter).",
+    "The module joins its 3.3 pin to its 3.3V pin (check with a meter).",
 ] + NOTES[4:8] + [
-    "Needs firmware 1.3 or newer. One input is its default setting.",
+    "Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5 and 14).",
     "A second ADC can be added later, see perfboard.svg: nothing has to move.",
 ]
 
@@ -496,7 +502,7 @@ def render(single=False):
     svg.text(8, 16.5, "7 x 9 cm perfboard, 24 x 31 holes, 2.54 mm grid. Modules on the component side, "
              "all wires on the solder side. Generated by hardware/perfboard.py.", 13,
              anchor="start", fill="#52606d")
-    x = 8
+    x = 8 + 16                          # room for the RJ45 end left of the board
     for i, title in enumerate(("Component side (top view)",
                                "Solder side (board flipped over left to right)")):
         svg.add(f'<g transform="translate({px(x)},{px(28)})">')
