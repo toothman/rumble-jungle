@@ -43,6 +43,8 @@ NETS = {
     "DB":   ("#e0569b", "DATA B  OUT (ADC B) -> GPIO19"),
 }
 
+PART_COLOR = "#3e4c59"               # L1 and C1 on the solder side drawing
+
 # --------------------------------------------------------------------------
 # The modules
 # --------------------------------------------------------------------------
@@ -316,6 +318,10 @@ def draw_wires(svg):
                     f'rotate({-90 if vertical else 0})">'
                     f'<text x="0" y="3" font-size="8.5" text-anchor="middle" '
                     f'font-weight="bold" fill="#ffffff">{ref}</text></g>')
+    # L1 and C1 lie on the component side: a dashed line shows where
+    for ref, kind, value, a, b in COMPONENTS:
+        if kind != "R":
+            poly(svg, [pos(a), pos(b)], PART_COLOR, 2.2, ' stroke-dasharray="5 4"')
     for pts in BRIDGES:
         poly(svg, [pos(p) for p in pts], "#8d99a6", 6.5)
         poly(svg, [pos(p) for p in pts], "#c9d1d9", 3.5)
@@ -331,6 +337,20 @@ def draw_wires(svg):
             x, y = pos(p)
             svg.add(f'<circle cx="{px(x)}" cy="{px(y)}" r="3.4" fill="{NETS[net][0]}" '
                     f'stroke="#fbf6ea" stroke-width="1"/>')
+    # ... and their legs are ringed and named (un-mirrored text)
+    for ref, kind, value, a, b in COMPONENTS:
+        if kind == "R":
+            continue
+        vertical = a[1] == b[1]
+        for rc, sign, dy in ((a, " +" if kind == "C" else "", -1.5),
+                             (b, " –" if kind == "C" else "", 2.6 if vertical else -1.5)):
+            x, y = pos(rc)
+            svg.add(f'<circle cx="{px(x)}" cy="{px(y)}" r="6.5" fill="none" '
+                    f'stroke="{PART_COLOR}" stroke-width="2"/>')
+            svg.add(f'<g transform="translate({px(x)},{px(y + dy)}) scale(-1,1)">'
+                    f'<text x="0" y="0" font-size="10" text-anchor="middle" font-weight="bold" '
+                    f'fill="{PART_COLOR}" stroke="#e3c98f" stroke-width="3" '
+                    f'paint-order="stroke">{ref}{sign}</text></g>')
 
 
 def pin_label(svg, x, y, label, below, color):
@@ -447,15 +467,17 @@ def legend(svg, x0, y0, col_w):
 
     heading(x0, y0, "Wires")
     y = y0 + 5.0
-    items = list(NETS.items()) + [("_bridge", ("#8d99a6", "solder bridge / bare wire"))]
+    items = list(NETS.items()) + [("_bridge", ("#8d99a6", "solder bridge / bare wire")),
+                                  ("_part", (PART_COLOR, "L1, C1 on the component side, legs ringed"))]
     for net, (color, desc) in items:
         if SINGLE:
             if net == "DB":
                 continue
             desc = desc.replace("DATA A  OUT (ADC A)", "DATA  OUT")
-        w = 7 if net == "_bridge" else 4.5
+        w = 7 if net == "_bridge" else 2.2 if net == "_part" else 4.5
+        dash = ' stroke-dasharray="5 4"' if net == "_part" else ""
         svg.add(f'<line x1="{px(x0)}" y1="{px(y)}" x2="{px(x0 + 7)}" y2="{px(y)}" '
-                f'stroke="{color}" stroke-width="{w}" stroke-linecap="round"/>')
+                f'stroke="{color}" stroke-width="{w}" stroke-linecap="round"{dash}/>')
         svg.text(x0 + 9.5, y + 1.4, desc, 13, anchor="start")
         y += 3.5
 
@@ -492,7 +514,7 @@ def render(single=False):
     build_layout()
     gap = 26.0
     W = L.BOARD_W * 2 + gap + 16 + 24
-    H = 28 + L.BOARD_H + 54
+    H = 28 + L.BOARD_H + 58
     svg = Svg()
     svg.add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {px(W)} {px(H)}" '
             f'width="{px(W)}" height="{px(H)}" font-family="Helvetica, Arial, sans-serif">')
