@@ -447,6 +447,7 @@ NOTES = [
     "Board: silkscreen 1..7 down the right edge, A..E along the bottom.",
     "Audio: shielded cable from RIN, –, LIN to the RCA jacks; shield to – only.",
     "Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5, 14 and 19).",
+    "CJMCU-1808: unsolder the two capacitors next to the 103 resistors (dull sound).",
 ]
 
 
@@ -458,6 +459,7 @@ NOTES_SINGLE = [
 ] + NOTES[4:8] + [
     "Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5 and 14).",
     "A second ADC can be added later, see perfboard.svg: nothing has to move.",
+    NOTES[9],
 ]
 
 

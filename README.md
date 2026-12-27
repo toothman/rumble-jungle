@@ -34,6 +34,98 @@ Optional second source -------> PCM1808 B --+              |                    
                                               MQTT -> Home Assistant  -> Sonos, VLC, ...
                                               Sonos remote control
 ```
+
+**Contents:** [Features](#features) · [One input or two](#one-input-or-two) ·
+[Why](#why-rumble-jungle) · [Hardware](#hardware) ·
+[Wiring](#wiring) · [Perfboard and enclosure](#perfboard-and-enclosure) ·
+[Build and flash](#build-and-flash) · [First start](#first-start) · [Web UI](#web-ui) ·
+[Sonos](#for-sonos-users) · [Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
+[FAQ](#faq) · [Troubleshooting](#troubleshooting)
+
+> **Status:** runs on a Waveshare ESP32-P4-ETH (chip rev. 3.2): Ethernet, web UI, AAC stream with
+> several listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset,
+> starting and stopping Sonos speakers (tested with Sonos software 98.1).
+> Audio capture with real PCM1808 modules has not been verified yet. Feedback and fixes welcome.
+
+## Features
+
+- **Made for Sonos.** Pick a speaker in the web UI once. From then on it starts when a record
+  plays and stops when the record ends, without TuneIn, Home Assistant or the Sonos app.
+- **Knows when a record is playing.** Signal detection tells the web UI, MQTT and Home
+  Assistant whether music is playing.
+- **A second input if you want one.** With two ADC modules, *Auto* puts whichever input is
+  playing on air. You can also fix the source to A or B, or mix both. Switching cross-fades
+  without clicks.
+- **Sound shaping.** 4th-order rumble filter, 5-band parametric EQ with a live response curve,
+  input trim, output gain, auto headroom and a soft limiter.
+- **Web UI.** Phone-friendly single page app on port 80: live meters, equalizer, inputs,
+  MQTT, network, firmware update. It is embedded in the firmware and needs no internet.
+- **Home Assistant out of the box.** MQTT discovery creates a device with every setting and
+  sensor. The broker connection can be changed at runtime.
+- **Ethernet + PoE.** Fixed or DHCP address, `rumble-jungle.local` via mDNS.
+- **OTA updates** from the web UI, with automatic rollback if the new firmware fails to start.
+
+## One input or two
+
+Both builds use the same firmware, the same perfboard and the same box size. The second input
+is an add-on: you can build with one input today and solder in the second ADC later.
+
+| | One input | Two inputs |
+|---|---|---|
+| For | A turntable (or any single source) | Two sources, e.g. turntable and cassette deck |
+| PCM1808 ADC modules | 1 | 2 |
+| RCA jacks | 2 | 4 |
+| Perfboard drawing | [`docs/perfboard-single.svg`](docs/perfboard-single.svg) | [`docs/perfboard.svg`](docs/perfboard.svg) |
+| Box to print | [`box-single.stl`](hardware/stl/box-single.stl) | [`box.stl`](hardware/stl/box.stl) |
+| Setting *Second input* (Inputs page) | off, the default | switch it on |
+| Stream, Sonos auto play, rumble filter, equalizer, Home Assistant, OTA | ✓ | ✓ |
+| Source selection: Auto / A / B / Mix, priority input, cross-fade | – | ✓ |
+| Level meter, name, trim and threshold | for the one input | per input |
+
+With one input the web UI and Home Assistant show a single input and nothing about source
+selection. Everything in this README that only applies to the second input is marked
+**(two inputs)**.
+
+A device that was set up with firmware 1.2 or older keeps two inputs after an update; switch
+*Second input* off if it only has one ADC.
+
+## Why Rumble Jungle
+
+Getting vinyl onto network speakers usually means a Sonos Port or Five, or a Raspberry Pi
+running Icecast and Darkice. Rumble Jungle is a small dedicated box instead:
+
+- **Boots in seconds and has no SD card** to corrupt. Pull the plug whenever you like.
+- **One cable.** Power and network both come over Ethernet (PoE); there is no Wi-Fi to drop out.
+- **It knows when a record is playing** and switches your Sonos speakers on and off with the
+  music.
+- **Made for vinyl:** rumble filter, equalizer and limiter are built in.
+- **Cheap, common parts**, a perfboard layout and a 3D printable case are included.
+
+## Hardware
+
+| Part | One input | Two inputs | Notes |
+|---|---|---|---|
+| Waveshare **ESP32-P4-ETH-M** | 1 | 1 | ESP32-P4-ETH with the PoE module. Powered over PoE or USB-C. |
+| **PCM1808** ADC module | 1 | 2 | Common low-cost I2S breakout, 24 bit / 44.1 kHz. The perfboard layout is drawn for the purple **CJMCU-1808** (33.5 x 27 mm). **Two capacitors have to come off each module**, see [here](#before-you-solder-remove-two-capacitors-from-each-adc-module) |
+| Panel RCA (cinch) jack | 2 | 4 | Left and right per input |
+| Perfboard 7 x 9 cm | 1 | 1 | 24 x 31 holes |
+| Female header 1 x 20, 8.5 mm high | 2 | 2 | The ESP32 board plugs into them |
+| 10 µH inductor, 100 µF capacitor, 2 x 33 Ω | 1 set | 1 set | Supply filter and clock resistors, see [Perfboard and enclosure](#perfboard-and-enclosure) |
+| Phono preamp | | | Only for a turntable without a built-in preamp (MM cartridge) |
+
+The board has no Wi-Fi radio; the device connects over Ethernet only. The on-board ES8311 codec
+is not used.
+
+## Wiring
+
+### Header pinout (Waveshare ESP32-P4-ETH)
+
+The board has a 2 x 20 pin header (Raspberry Pi Pico layout). Pin 1 is next to the USB-C
+connector. The marked pins are used by Rumble Jungle: the audio signals are on the left-hand
+row, the supply is on the right-hand row. With one input there is only ADC A, and GPIO19 stays
+free.
+
+```
                                              USB-C
                                         ┌────────────┐
                               GPIO54  1 │ ●        ● │ 40 VBUS
@@ -135,6 +227,38 @@ Everything fits on a common 7 x 9 cm paper perfboard (24 x 31 holes): the ESP32 
 into two female headers, and the ADC module is soldered on with its pin headers. All
 connections are wires on the solder side; the drawings show both sides.
 
+### Before you solder: remove two capacitors from each ADC module
+
+> [!IMPORTANT]
+> **As delivered, the CJMCU-1808 sounds dull: it cuts everything above about 190 Hz.**
+> Unsolder two small capacitors on every module before you build it in. It takes a minute per
+> module, and without it the stream has almost no treble.
+
+<p align="center"><img src="docs/cjmcu-1808-capacitors.jpg" alt="CJMCU-1808 PCM1808 ADC module with the two input capacitors that have to be removed circled in red, next to the resistors marked 103" width="100%"></p>
+
+- **Which parts:** between the two input electrolytics (next to LIN / RIN) and the chip, each
+  channel has a resistor marked `103` (10 kΩ) and right beside it a small beige, unmarked
+  capacitor. The two capacitors circled in red have to go.
+- **How:** put the tip of the iron with a little solder across the capacitor, wait a moment
+  and push it off. Leave the two pads open. **Do not bridge them:** the capacitor goes from
+  the signal to ground, so a bridge would short the input.
+- **What stays:** the `103` resistors and the three beige capacitors on the other side of the
+  chip (they belong to the supply).
+
+The resistor and the capacitor form a low-pass filter in front of the ADC. From the measured
+190 Hz the capacitor must be about 100 nF; a filter meant to keep out frequencies above the
+audio band would need about 1 nF here, so this looks like a wrong value on the module. The
+PCM1808 does not need the capacitor: its datasheet only asks for the coupling capacitor.
+
+Measured on a finished device with test tones on the input, relative to 1 kHz:
+
+| Frequency | As delivered | Capacitors removed |
+|---|---|---|
+| 100 Hz | +13.6 dB | 0.0 dB |
+| 4 kHz | −12.0 dB | −0.1 dB |
+| 8 kHz | −18.4 dB | −0.1 dB |
+| 16 kHz | −26.5 dB | −0.1 dB |
+
 ### Board with one input
 
 <p align="center"><img src="docs/perfboard-single.svg" alt="Perfboard layout for the ESP32-P4-ETH and one PCM1808 ADC module: component side, solder side, wire colours and parts list" width="100%"></p>
@@ -159,6 +283,8 @@ ADC and its seven wires later.
   left edge and its pins 1 to 20 towards the ADCs.
 - The firmware's I2S pins are chosen for this layout (GPIO3, 4, 5, 14 and 19).
 - **MD0, MD1 and FMY** are bridged to GND on each module (slave mode, I2S format).
+- **Two capacitors are removed from each module** before it goes on the board, see
+  [above](#before-you-solder-remove-two-capacitors-from-each-adc-module).
 - The 5 V supply of the ADCs runs through **L1 + C1**, which lie flat under the ESP32. L1
   lies across the 3.3 V wire, which runs on the other side of the board.
   **R1/R2** (33 Ω, 1206 SMD) lie on the solder side in the one free row between ADC A and the
@@ -564,6 +690,7 @@ Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC s
 | Problem | Fix |
 |---|---|
 | No web UI, no IP in the log | Check the Ethernet cable / PoE switch. The log shows `Link up` when the PHY is connected. |
+| Sound is dull, hardly any treble | The CJMCU-1808 has a low-pass at its inputs: [unsolder two capacitors on each module](#before-you-solder-remove-two-capacitors-from-each-adc-module). |
 | Input silent (level −120 dB) | Check MCLK/BCK/LRC wiring and that FMT/MD0/MD1 are low. Measure ~11.3 MHz on GPIO3. |
 | The second input does not show up | Switch on *Second input* on the Inputs page. A new device starts with one input. |
 | (Two inputs) Input A works, input B is silent | The second I2S controller reads its clocks from the same pins. On some boards this internal loopback may not work: set `PIN_I2S_B_BCLK` / `PIN_I2S_B_WS` in `main/config.h` to two free GPIOs (e.g. 15 and 16) and bridge them to GPIO14 / GPIO4 with jumper wires. |

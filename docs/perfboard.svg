@@ -1835,4 +1835,5 @@
 <text x="1056.0" y="1259.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">Board: silkscreen 1..7 down the right edge, A..E along the bottom.</text>
 <text x="1056.0" y="1287.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">Audio: shielded cable from RIN, –, LIN to the RCA jacks; shield to – only.</text>
 <text x="1056.0" y="1315.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5, 14 and 19).</text>
+<text x="1056.0" y="1343.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">CJMCU-1808: unsolder the two capacitors next to the 103 resistors (dull sound).</text>
 </svg>

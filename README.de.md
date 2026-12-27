@@ -118,7 +118,7 @@ diesen Zweck:
 | Teil | Ein Eingang | Zwei Eingänge | Hinweise |
 |---|---|---|---|
 | Waveshare **ESP32-P4-ETH-M** | 1 | 1 | ESP32-P4-ETH mit PoE-Modul. Versorgung über PoE oder USB-C. |
-| **PCM1808**-ADC-Modul | 1 | 2 | Verbreitetes, günstiges I2S-Breakout, 24 Bit / 44,1 kHz. Das Platinenlayout ist für das violette **CJMCU-1808** (33,5 x 27 mm) gezeichnet |
+| **PCM1808**-ADC-Modul | 1 | 2 | Verbreitetes, günstiges I2S-Breakout, 24 Bit / 44,1 kHz. Das Platinenlayout ist für das violette **CJMCU-1808** (33,5 x 27 mm) gezeichnet. **Von jedem Modul müssen zwei Kondensatoren runter**, siehe [hier](#vor-dem-löten-zwei-kondensatoren-von-jedem-adc-modul-entfernen) |
 | Cinch-Einbaubuchse | 2 | 4 | Links und rechts je Eingang |
 | Lochrasterplatine 7 x 9 cm | 1 | 1 | 24 x 31 Löcher |
 | Buchsenleiste 1 x 20, 8,5 mm hoch | 2 | 2 | Darauf steckt das ESP32-Board |
@@ -150,7 +150,7 @@ DATA B <- OUT von ADC B   ▶    GPIO19  2 │ ●        ● │ 39 VSYS   ◀ 
                                   GND  8 │ ●        ● │ 33 GND
 BCK    -> BCK von A und B ▶    GPIO14  9 │ ●        ● │ 32 GPIO22
                                 GPIO6 10 │ ●        ● │ 31 GPIO23
-DATA A <- OUT von ADC A   ▶     GPIO5 11 │ ●        ● │ 30 RUN (reset)
+DATA A <- OUT von ADC A   ▶     GPIO5 11 │ ●        ● │ 30 RUN (Reset)
 LRCK   -> LRC von A und B ▶     GPIO4 12 │ ●        ● │ 29 GPIO26
                                   GND 13 │ ●        ● │ 28 GND
 MCLK   -> SCK von A und B ▶     GPIO3 14 │ ●        ● │ 27 GPIO27
@@ -242,6 +242,39 @@ ESP32-Board steckt auf zwei Buchsenleisten, und das ADC-Modul wird mit seinen St
 eingelötet. Alle Verbindungen sind Drähte auf der Lötseite; die Zeichnungen zeigen beide
 Seiten.
 
+### Vor dem Löten: zwei Kondensatoren von jedem ADC-Modul entfernen
+
+> [!IMPORTANT]
+> **Im Lieferzustand klingt das CJMCU-1808 dumpf: Es schneidet alles oberhalb von etwa 190 Hz
+> ab.** Löte auf jedem Modul zwei kleine Kondensatoren aus, bevor du es einbaust. Das dauert
+> eine Minute pro Modul, und ohne diesen Schritt hat der Stream fast keine Höhen.
+
+<p align="center"><img src="docs/cjmcu-1808-capacitors.jpg" alt="PCM1808-ADC-Modul CJMCU-1808; die zwei Eingangskondensatoren, die entfernt werden müssen, sind rot eingekreist und sitzen neben den Widerständen mit der Aufschrift 103" width="100%"></p>
+
+- **Welche Teile:** Zwischen den beiden Eingangs-Elkos (bei LIN / RIN) und dem Chip sitzt pro
+  Kanal ein Widerstand mit der Aufschrift `103` (10 kΩ) und direkt daneben ein kleiner beiger,
+  unbeschrifteter Kondensator. Die zwei rot eingekreisten Kondensatoren müssen raus.
+- **Wie:** Die Lötspitze mit etwas Zinn quer über den Kondensator legen, kurz warten und ihn
+  wegschieben. Die beiden Lötflächen bleiben offen. **Nicht brücken:** Der Kondensator liegt
+  vom Signal nach Masse, eine Brücke würde den Eingang kurzschließen.
+- **Was bleibt:** die Widerstände `103` und die drei beigen Kondensatoren auf der anderen Seite
+  des Chips (sie gehören zur Versorgung).
+
+Widerstand und Kondensator bilden einen Tiefpass vor dem ADC. Aus den gemessenen 190 Hz ergibt
+sich ein Kondensator von etwa 100 nF; ein Filter, das nur Frequenzen oberhalb des Hörbereichs
+fernhalten soll, bräuchte hier etwa 1 nF. Es sieht also nach einem falschen Wert auf dem Modul
+aus. Der PCM1808 braucht den Kondensator nicht: Sein Datenblatt verlangt nur den
+Koppelkondensator.
+
+Gemessen an einem fertigen Gerät mit Testtönen am Eingang, relativ zu 1 kHz:
+
+| Frequenz | Lieferzustand | Kondensatoren entfernt |
+|---|---|---|
+| 100 Hz | +13,6 dB | 0,0 dB |
+| 4 kHz | −12,0 dB | −0,1 dB |
+| 8 kHz | −18,4 dB | −0,1 dB |
+| 16 kHz | −26,5 dB | −0,1 dB |
+
 ### Platine mit einem Eingang
 
 <p align="center"><img src="docs/perfboard-single.svg" alt="Lochraster-Layout für den ESP32-P4-ETH und ein PCM1808-ADC-Modul: Bestückungsseite, Lötseite, Drahtfarben und Stückliste" width="100%"></p>
@@ -267,6 +300,8 @@ nichts; du kannst den zweiten ADC und seine sieben Drähte also später ergänze
   linke Kante, und seine Pins 1 bis 20 zeigen zu den ADCs.
 - Die I2S-Pins der Firmware sind für dieses Layout gewählt (GPIO3, 4, 5, 14 und 19).
 - **MD0, MD1 und FMY** sind auf jedem Modul nach GND gebrückt (Slave-Modus, I2S-Format).
+- **Von jedem Modul werden zwei Kondensatoren entfernt**, bevor es auf die Platine kommt,
+  siehe [oben](#vor-dem-löten-zwei-kondensatoren-von-jedem-adc-modul-entfernen).
 - Die 5-V-Versorgung der ADCs läuft über **L1 + C1**, die flach unter dem ESP32 liegen. L1
   liegt quer über dem 3,3-V-Draht, der auf der anderen Seite der Platine läuft.
   **R1/R2** (33 Ω, 1206 SMD) liegen auf der Lötseite in der einen freien Reihe zwischen ADC A
@@ -704,6 +739,7 @@ Ja, AAC-LC mit 128 bis 320 kbit/s (Standard 192), kodiert aus dem 24-Bit-Signal 
 | Problem | Lösung |
 |---|---|
 | Keine Weboberfläche, keine IP im Log | Ethernet-Kabel / PoE-Switch prüfen. Das Log zeigt `Link up`, wenn der PHY verbunden ist. |
+| Klang ist dumpf, kaum Höhen | Das CJMCU-1808 hat einen Tiefpass an seinen Eingängen: [auf jedem Modul zwei Kondensatoren auslöten](#vor-dem-löten-zwei-kondensatoren-von-jedem-adc-modul-entfernen). |
 | Eingang stumm (Pegel −120 dB) | Verdrahtung von MCLK/BCK/LRC prüfen und ob FMT/MD0/MD1 auf Low liegen. An GPIO3 sollten ~11,3 MHz messbar sein. |
 | Der zweite Eingang taucht nicht auf | Auf der Seite Inputs *Second input* einschalten. Ein neues Gerät startet mit einem Eingang. |
 | (Zwei Eingänge) Eingang A funktioniert, Eingang B ist stumm | Der zweite I2S-Controller liest seine Takte von denselben Pins. Auf manchen Boards funktioniert dieser interne Loopback womöglich nicht: `PIN_I2S_B_BCLK` / `PIN_I2S_B_WS` in `main/config.h` auf zwei freie GPIOs setzen (z. B. 15 und 16) und sie mit Drahtbrücken an GPIO14 / GPIO4 legen. |

@@ -1757,4 +1757,5 @@
 <text x="1056.0" y="1287.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">Audio: shielded cable from RIN, –, LIN to the RCA jacks; shield to – only.</text>
 <text x="1056.0" y="1315.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">Needs firmware 1.4 or newer (I2S on GPIO3, 4, 5 and 14).</text>
 <text x="1056.0" y="1343.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">A second ADC can be added later, see perfboard.svg: nothing has to move.</text>
+<text x="1056.0" y="1371.2" font-size="13" text-anchor="start" font-weight="normal" fill="#22302a">CJMCU-1808: unsolder the two capacitors next to the 103 resistors (dull sound).</text>
 </svg>
