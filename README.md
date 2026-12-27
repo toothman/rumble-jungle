@@ -42,10 +42,10 @@ Optional second source -------> PCM1808 B --+              |                    
 [Sonos](#for-sonos-users) · [Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
 [FAQ](#faq) · [Troubleshooting](#troubleshooting)
 
-> **Status:** runs on a Waveshare ESP32-P4-ETH (chip rev. 3.2): Ethernet, web UI, AAC stream with
-> several listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset,
-> starting and stopping Sonos speakers (tested with Sonos software 98.1).
-> Audio capture with real PCM1808 modules has not been verified yet. Feedback and fixes welcome.
+> **Status:** built and running on a Waveshare ESP32-P4-ETH (chip rev. 3.2) with real PCM1808
+> modules, both inputs tested: audio capture, Ethernet, web UI, AAC stream with several
+> listeners, live bitrate changes, MQTT with Home Assistant discovery, factory reset, starting
+> and stopping Sonos speakers (tested with Sonos software 98.1). Feedback and fixes welcome.
 
 ## Features
 
