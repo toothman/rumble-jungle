@@ -459,11 +459,6 @@ album and cover:
 | Home Assistant, MQTT | Sensors for title, artist and album, and the cover as an image |
 | Stream | "Artist - Title" for players that show the title of a radio stream |
 
-> **New.** Tested on one device with a real AudioTag key: recognition, cover and the title in
-> the stream work. Not checked yet: how well the gaps between tracks are found over whole
-> records, the entities in Home Assistant and what the Sonos app shows. Please report what
-> you see.
-
 **It is off by default, because it sends audio to the internet.** While it is on:
 
 - 12 seconds of every track go to [AudioTag](https://audiotag.info), the recognition service.

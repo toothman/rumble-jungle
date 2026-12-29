@@ -492,11 +492,6 @@ Interpret, Album und Cover anzeigen:
 | Home Assistant, MQTT | Sensoren für Titel, Interpret und Album, dazu das Cover als Bild |
 | Stream | „Interpret - Titel" für Player, die den Titel eines Radiostreams anzeigen |
 
-> **Neu.** Auf einem Gerät mit einem echten AudioTag-Schlüssel getestet: Erkennung, Cover und
-> der Titel im Stream funktionieren. Noch nicht geprüft: wie gut die Pausen zwischen den
-> Titeln über ganze Platten gefunden werden, die Entitäten in Home Assistant und was die
-> Sonos-App anzeigt. Bitte melde, was du siehst.
-
 **Sie ist ab Werk aus, weil sie Audio ins Internet schickt.** Solange sie an ist:
 
 - 12 Sekunden von jedem Titel gehen an [AudioTag](https://audiotag.info), den
