@@ -6,6 +6,8 @@
 
 #define LEVEL_FALL_DB_PER_S  20.0f
 #define LEVEL_FLOOR_DBFS     (-120.0f)
+#define TRACK_LOUD_BLOCKS    3      /* a click in the gap is not music */
+#define QUIET_MAX_MS         60000
 
 typedef struct {
     uint8_t  mode;
@@ -30,11 +32,14 @@ static uint32_t s_above_ms[NUM_INPUTS], s_below_ms[NUM_INPUTS];
 static bool s_signal[NUM_INPUTS];
 static int s_selected = INPUT_A;        /* auto mode: input on air */
 static float s_pos[NUM_INPUTS];         /* fade position 0..1 */
+static uint32_t s_quiet_ms = SONG_GAP_MS;   /* how long the output has been quiet */
+static int s_loud_blocks;
 
 /* Published status, read by other tasks */
 static volatile float s_level_dbfs[NUM_INPUTS] = { LEVEL_FLOOR_DBFS, LEVEL_FLOOR_DBFS };
 static volatile bool s_status_signal[NUM_INPUTS];
 static volatile active_source_t s_active = ACTIVE_NONE;
+static volatile uint32_t s_track_seq;
 
 static inline float db_to_lin(float db) { return powf(10.0f, db / 20.0f); }
 
@@ -77,6 +82,7 @@ void mixer_get_status(mixer_status_t *out)
         out->signal[i] = s_status_signal[i];
     }
     out->active = s_active;
+    out->track_seq = s_track_seq;
 }
 
 /* Signal detection with on/off hold times, once per block */
@@ -96,6 +102,22 @@ static void detect(int i, float block_peak, uint32_t block_ms, float fall)
 
     s_level_dbfs[i] = s_peak[i] > 1e-6f ? 20.0f * log10f(s_peak[i]) : LEVEL_FLOOR_DBFS;
     s_status_signal[i] = s_signal[i];
+}
+
+/* Track detection for the song recognition: music that comes back after
+ * SONG_GAP_MS of quiet is the start of a track - the gap between two songs
+ * on a record, or the needle dropping. The loudness is the RMS of the
+ * block, which a click in the gap hardly moves; a single loud block is
+ * taken for a click as well.                                              */
+static void detect_track(float rms, float threshold, uint32_t block_ms)
+{
+    if (rms >= threshold && ++s_loud_blocks >= TRACK_LOUD_BLOCKS) {
+        if (s_quiet_ms >= SONG_GAP_MS) s_track_seq = s_track_seq + 1;
+        s_quiet_ms = 0;
+        return;
+    }
+    if (rms < threshold) s_loud_blocks = 0;
+    if (s_quiet_ms < QUIET_MAX_MS) s_quiet_ms += block_ms;
 }
 
 /* Decides which inputs should be audible; returns the reported source */
@@ -179,6 +201,7 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
 
     /* Raised-cosine cross-fade, one step per sample frame */
     const float step = 1000.0f / ((float)s_cfg.xfade_ms * AUDIO_SAMPLE_RATE);
+    float sum_sq = 0;
     for (int f = 0; f < frames; f++) {
         float g[NUM_INPUTS];
         for (int i = 0; i < NUM_INPUTS; i++) {
@@ -191,6 +214,14 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
         for (int ch = 0; ch < AUDIO_CHANNELS; ch++) {
             const int n = f * AUDIO_CHANNELS + ch;
             out[n] = in_a[n] * g[0] + in_b[n] * g[1];
+            sum_sq += out[n] * out[n];
         }
     }
+
+    /* Quiet means: below the threshold of every input that is on air */
+    float threshold = 1.0f;
+    for (int i = 0; i < NUM_INPUTS; i++) {
+        if (target[i] > 0) threshold = fminf(threshold, s_cfg.threshold[i]);
+    }
+    detect_track(sqrtf(sum_sq / (float)(frames * AUDIO_CHANNELS)), threshold, block_ms);
 }

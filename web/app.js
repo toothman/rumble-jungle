@@ -527,6 +527,61 @@ async function sonosControl(action) {
   }
 }
 
+/* ------------------------------------------------------------------ Song */
+
+function renderSong() {
+  const s = state.settings, so = state.status?.song;
+  if (!so) return;
+  const key = $('#song-key');
+  key.placeholder = s.song_api_key_set ? '•••••• (saved)' : 'Paste your key';
+
+  const found = so.state === 'found';
+  const busy = so.state === 'listening' || so.state === 'identifying';
+  const who = found ? [so.artist, so.title].filter(Boolean).join(' – ') : '';
+
+  // Connect page
+  $('#song-dot').className = `size-2.5 shrink-0 rounded-full ${
+    !s.song_enabled ? 'bg-mist/40' : so.state === 'error' ? 'bg-ember' : busy ? 'bg-sun animate-pulse' : 'bg-lime'}`;
+  const line = $('#song-state');
+  line.textContent = !s.song_enabled ? 'Off'
+    : !s.song_api_key_set ? 'Enter an API key to start'
+    : { idle: 'Ready. Waiting for a record', listening: 'Listening…', identifying: 'Asking AudioTag…',
+        found: `Playing: ${who}`, not_found: 'This song was not recognised',
+        error: so.error || 'Error' }[so.state] || '';
+  line.className = `min-w-0 ${s.song_enabled && so.state === 'error' && s.song_api_key_set ? 'text-ember' : 'text-mist'}`;
+
+  // Live page
+  const box = $('#song');
+  box.hidden = !s.song_enabled;
+  if (box.hidden) return;
+  const title = $('#song-title');
+  title.textContent = found ? so.title : {
+    idle: 'No song playing', listening: 'Listening…', identifying: 'Recognising the song…',
+    not_found: 'Song not recognised', error: so.error || 'Error',
+  }[so.state] || '';
+  title.className = `truncate font-bold ${found ? '' : so.state === 'error' ? 'text-ember' : 'text-mist'}`;
+  $('#song-artist').textContent = found ? so.artist : '';
+  $('#song-album').textContent = found ? [so.album, so.year || ''].filter(Boolean).join(' · ') : '';
+
+  const img = $('#song-cover'), cover = found ? so.cover : '';
+  if (img.dataset.url !== cover) {
+    img.dataset.url = cover;
+    img.hidden = true;
+    if (cover) img.src = cover; else img.removeAttribute('src');
+  }
+  $('#song-nocover').hidden = !img.hidden;
+  $('#song-again').disabled = busy || so.state === 'idle' || !s.song_api_key_set;
+}
+
+async function songIdentify() {
+  try {
+    await api('POST', '/api/song/identify');
+    schedulePoll(300);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 /* ---------------------------------------------------------------- Render */
 
 function isEditing(el) {
@@ -662,6 +717,7 @@ function renderStatus() {
   $('#net-gw').textContent = st.gateway || '—';
   $('#net-mac').textContent = st.mac;
   renderSonos();
+  renderSong();
 
   // System page
   const up = st.uptime_s, d = Math.floor(up / 86400), h = Math.floor(up / 3600) % 24, mi = Math.floor(up / 60) % 60;
@@ -783,6 +839,8 @@ function bindEvents() {
       try { applySettings(await api('POST', '/api/eq/reset')); toast('Equalizer flat'); } catch (err) { toast(err.message, 'error'); }
     } else if (action === 'sonos-play' || action === 'sonos-stop') {
       sonosControl(action.slice(6));
+    } else if (action === 'song-identify') {
+      songIdentify();
     } else if (action === 'restart') {
       if (await ask({ title: 'Restart device?', text: 'The stream stops for a few seconds.', ok: 'Restart' })) {
         await api('POST', '/api/restart').catch(() => {});
@@ -797,6 +855,11 @@ function bindEvents() {
   });
 
   $('#btn-copy').addEventListener('click', () => copyText($('#stream-url').textContent));
+
+  // The cover appears once it has loaded, and not at all if it cannot be
+  const cover = $('#song-cover');
+  cover.addEventListener('load', () => { cover.hidden = false; $('#song-nocover').hidden = true; });
+  cover.addEventListener('error', () => { cover.hidden = true; $('#song-nocover').hidden = false; });
 
   $('#sonos-scan').addEventListener('click', () => loadSonos(true));
   $('#sonos-select').addEventListener('change', e => { e.target.blur(); selectSonos(e.target.value); });

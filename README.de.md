@@ -41,7 +41,7 @@ Optionale zweite Quelle ----------------> PCM1808 B --+              |          
 [Warum](#warum-rumble-jungle) · [Hardware](#hardware) ·
 [Verdrahtung](#verdrahtung) · [Lochrasterplatine und Gehäuse](#lochrasterplatine-und-gehäuse) ·
 [Bauen und flashen](#bauen-und-flashen) · [Erster Start](#erster-start) ·
-[Weboberfläche](#weboberfläche) · [Sonos](#für-sonos-nutzer) ·
+[Weboberfläche](#weboberfläche) · [Sonos](#für-sonos-nutzer) · [Songerkennung](#songerkennung) ·
 [Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP-API](#http-api) ·
 [FAQ](#faq) · [Fehlersuche](#fehlersuche)
 
@@ -58,6 +58,9 @@ Optionale zweite Quelle ----------------> PCM1808 B --+              |          
   Assistant oder Sonos-App.
 - **Weiß, wann eine Platte läuft.** Die Signalerkennung meldet der Weboberfläche, MQTT und Home
   Assistant, ob Musik spielt.
+- **Nennt den Song, wenn du willst.** Die Songerkennung zeigt Titel, Interpret und Cover des
+  Songs, der gerade läuft: in der Weboberfläche, in Home Assistant und als Titel des Streams.
+  Sie ist aus, bis du sie einschaltest, siehe [Songerkennung](#songerkennung).
 - **Ein zweiter Eingang, wenn du ihn willst.** Mit zwei ADC-Modulen bringt *Auto* den Eingang
   auf Sendung, der gerade spielt. Du kannst die Quelle auch fest auf A oder B legen oder beide
   mischen. Das Umschalten blendet ohne Knackser über.
@@ -418,10 +421,10 @@ Die Oberfläche selbst ist englisch; die Bezeichnungen unten entsprechen dem, wa
 
 | Seite | Was du dort tun kannst |
 |---|---|
-| **Live** | Sehen, was auf Sendung ist, Pegelanzeige, Stream-Adresse mit Kopierknopf, Zahl der Hörer, Sonos-Lautsprecher starten oder stoppen. **(Zwei Eingänge)** Quelle umschalten (Auto / A / B / Mix) |
+| **Live** | Sehen, was auf Sendung ist, Pegelanzeige, Stream-Adresse mit Kopierknopf, Zahl der Hörer, Sonos-Lautsprecher starten oder stoppen; Titel, Interpret und Cover des Songs, wenn die Songerkennung an ist. **(Zwei Eingänge)** Quelle umschalten (Auto / A / B / Mix) |
 | **Sound** | Equalizer mit Frequenzgang (ein Band antippen, um Frequenz und Q einzustellen), Rumpelfilter, Ausgangspegel, Auto-Headroom, Clipping-Anzeige |
 | **Inputs** | Name des Eingangs, Trim, Signalschwelle über der Pegelanzeige, Ein- und Ausschaltverzögerung des Signals, zweiter Eingang an oder aus. **(Zwei Eingänge)** Prioritätseingang und Überblendzeit |
-| **Connect** | Sonos-Lautsprecher, Auto-Play und Auto-Stop; MQTT-Broker, Zugangsdaten, Topics, Gerätename; Hostname, DHCP oder statische IP |
+| **Connect** | Sonos-Lautsprecher, Auto-Play und Auto-Stop; MQTT-Broker, Zugangsdaten, Topics, Gerätename; Hostname, DHCP oder statische IP; Songerkennung und ihr API-Schlüssel |
 | **System** | Stream-Bitrate und Sendername, Geräteinfo, Firmware-Update, Neustart, Werksreset |
 
 Änderungen werden sofort gespeichert. Änderungen über MQTT oder Home Assistant erscheinen
@@ -478,6 +481,71 @@ aus der Liste. Das ist alles:
 Das Gerät spricht direkt über die lokale UPnP-Schnittstelle (Port 1400) mit den Lautsprechern,
 dieselbe, die auch die Sonos-App nutzt. Es sind weder ein Konto noch eine Cloud im Spiel.
 
+## Songerkennung
+
+Rumble Jungle kann herausfinden, welcher Song gerade läuft, so wie Shazam, und Titel,
+Interpret, Album und Cover anzeigen:
+
+| Wo | Was |
+|---|---|
+| Weboberfläche | Titel, Interpret, Album, Jahr und Cover auf der Seite Live |
+| Home Assistant, MQTT | Sensoren für Titel, Interpret und Album, dazu das Cover als Bild |
+| Stream | „Interpret - Titel" für Player, die den Titel eines Radiostreams anzeigen |
+
+> **Neu.** Auf einem Gerät mit einem echten AudioTag-Schlüssel getestet: Erkennung, Cover und
+> der Titel im Stream funktionieren. Noch nicht geprüft: wie gut die Pausen zwischen den
+> Titeln über ganze Platten gefunden werden, die Entitäten in Home Assistant und was die
+> Sonos-App anzeigt. Bitte melde, was du siehst.
+
+**Sie ist ab Werk aus, weil sie Audio ins Internet schickt.** Solange sie an ist:
+
+- 12 Sekunden von jedem Titel gehen an [AudioTag](https://audiotag.info), den
+  Erkennungsdienst.
+- Interpret und Album gehen an [MusicBrainz](https://musicbrainz.org), das das Cover kennt.
+  Das Bild selbst lädt dein Browser oder Home Assistant aus dem Cover Art Archive.
+
+Solange sie aus ist, stellt das Gerät keine dieser Anfragen, und der Stream ist genau der,
+der er vorher war.
+
+### Einrichten
+
+1. Lege ein kostenloses Konto bei [user.audiotag.info](https://user.audiotag.info) an und
+   kopiere deinen API-Schlüssel.
+2. Öffne die Seite **Connect**, füge den Schlüssel bei *AudioTag API key* ein und schalte
+   *Song recognition* ein.
+3. Leg eine Platte auf. Der Name erscheint etwa 20 bis 30 Sekunden nach Beginn des Songs.
+
+AudioTag zählt die Sekunden Audio, die du schickst. 3 Stunden pro Monat sind kostenlos, das
+sind etwa 900 Songs zu je 12 Sekunden oder rund 75 LPs. 12 Sekunden sind das Minimum, das
+AudioTag annimmt; ein kürzerer Ausschnitt wird abgelehnt und trotzdem gezählt. Darüber hinaus berechnet AudioTag
+nur etwas, wenn du Guthaben gekauft hast.
+
+### So funktioniert es
+
+- **Ein neuer Titel** ist Musik, die wiederkommt, nachdem der Pegel mindestens eine Sekunde
+  unter der Signalschwelle des Eingangs lag: die Pause zwischen zwei Songs oder das Aufsetzen
+  der Nadel. Das Gerät wartet 3 Sekunden, nimmt 12 Sekunden auf und schickt sie los.
+- **Nicht gefunden?** Es versucht es noch zweimal im Abstand von 20 Sekunden, mit einer
+  anderen Stelle des Songs.
+- **Mehrere Alben?** AudioTag nennt jedes Album, auf dem ein Song erschienen ist. Das älteste
+  gewinnt; das ist meist das Originalalbum und keine Compilation.
+- **Cover.** MusicBrainz wird nach Interpret und Album durchsucht. Passt nichts, wird der Song
+  ohne Cover angezeigt.
+- **Die Platte ist zu Ende:** Der Song verschwindet zusammen mit dem Signal.
+- Der runde Pfeil neben dem Song auf der Seite Live erkennt den aktuellen Song noch einmal.
+
+### Grenzen
+
+- Platten ohne Pausen (Live-Alben, DJ-Mixe) werden einmal pro Seite erkannt. Für die Songs
+  dazwischen gibt es den runden Pfeil.
+- Eine sehr leise Stelle kann wie eine Pause aussehen. Dann wird der Song ein zweites Mal
+  erkannt, was weitere 12 Sekunden des Kontingents kostet.
+- Seltene Pressungen, Live-Aufnahmen und klassische Musik werden oft nicht gefunden.
+- Das Cover wird über den Namen gesucht; es kann also fehlen oder eine andere Ausgabe zeigen.
+- Was ein Player mit dem Titel im Stream macht, entscheidet er selbst. Ob die Sonos-App ihn
+  anzeigt, ist noch nicht getestet; das Cover kommt in der Sonos-App in keinem Fall an.
+- Die Zeiten (12-s-Ausschnitt, 3 Versuche und so weiter) stehen in `main/config.h`.
+
 ## Home Assistant
 
 Schalte MQTT in der Weboberfläche ein und trage deinen Broker ein (z. B.
@@ -502,6 +570,7 @@ Jungle** erscheint automatisch (Home Assistant 2025.10 oder neuer):
 | Clipping | Binärsensor | Der Limiter arbeitet (Pegel senken) |
 | Listeners | Sensor | Verbundene Player |
 | Active Input | Sensor (Enum) | `a` oder `none` (mit zwei Eingängen auch `b`, `mix`), praktisch für Automationen |
+| Song Recognition | Schalter | Songerkennung an oder aus (der API-Schlüssel wird in der Weboberfläche eingetragen) |
 | Stream URL, IP Address, Uptime | Sensor | Diagnose |
 | Restart | Taster | Das Gerät neu starten |
 
@@ -515,6 +584,14 @@ verschwinden wieder, wenn es ausgeschaltet wird:
 | Source Mode | Auswahl | Auto / Input A / Input B / Mix |
 | Priority Input | Auswahl | Eingang, der im Auto-Modus gewinnt |
 | Crossfade Time | Zahl | Wie lange das Umschalten zwischen den Eingängen dauert |
+
+Diese Entitäten kommen hinzu, wenn *Song recognition* eingeschaltet wird, und verschwinden
+wieder, wenn es ausgeschaltet wird:
+
+| Entität | Typ | Zweck |
+|---|---|---|
+| Song Title, Song Artist, Song Album | Sensor | Der Song, der gerade läuft; `unknown`, wenn keiner bekannt ist. Song Title trägt Jahr, Cover-Adresse und Zustand als Attribute |
+| Song Cover | Bild | Das Cover des Albums, oder das Bild einer Schallplatte, wenn es keins gibt |
 
 Die Geräteseite verlinkt auf die Weboberfläche. Die Namen der Entitäten folgen den
 Eingangsnamen, die du vergibst (`Aux 1` und `Aux 2` sind die Standardnamen).
@@ -574,20 +651,22 @@ Jeder MQTT-Client kann dieselben Topics nutzen. Unterhalb des Basis-Topics (Stan
 | `in_a_level`, `in_b_level` | Gerät -> | dBFS, alle 5 s bei Änderung |
 | `clipping` | Gerät -> | `ON` / `OFF` |
 | `listeners`, `stream_url`, `ip`, `uptime` | Gerät -> | |
+| `song` | Gerät -> | Der Song als JSON: `{"state", "title", "artist", "album", "year", "cover"}`. `state` ist `off`, `idle`, `listening`, `identifying`, `found`, `not_found` oder `error` |
+| `song_cover` | Gerät -> | Adresse des Covers, oder des Bildes einer Schallplatte, wenn es keins gibt |
 | `<Einstellung>` | Gerät -> | Aktueller Wert (retained) |
 | `<Einstellung>/set` | -> Gerät | Neuer Wert |
 | `eq_reset/set`, `restart/set` | -> Gerät | `PRESS` |
 
 Einstellungen: `in_a_name`, `in_a_trim`, `in_a_threshold`, `signal_on_ms`, `signal_off_ms`,
 `rumble`, `rumble_freq`, `eq`, `eq<N>_gain`, `eq<N>_freq`, `eq<N>_q`, `output_gain`,
-`auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`, `sonos_autostop`.
+`auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`, `sonos_autostop`, `song_enabled`.
 
 **(Zwei Eingänge)** `source_mode` (`Auto`, `Input A`, `Input B`, `Mix`; oder `auto`, `a`, `b`,
 `mix`), `priority`, `xfade_ms`, `in_b_name`, `in_b_trim`, `in_b_threshold`. Mit einem Eingang
 gibt es diese Topics zwar, sie bewirken aber nichts, und `in_b_signal` bleibt `OFF`.
 
-Der Sonos-Lautsprecher und der zweite Eingang (`two_inputs`) werden in der Weboberfläche
-eingestellt.
+Der Sonos-Lautsprecher, der zweite Eingang (`two_inputs`) und der AudioTag-API-Schlüssel
+werden in der Weboberfläche eingestellt.
 
 ```
 rumble_jungle/source_mode/set   -> Mix        (zwei Eingänge)
@@ -604,13 +683,14 @@ Die Weboberfläche nutzt eine kleine JSON-API, die du auch aus Skripten verwende
 
 | Anfrage | Zweck |
 |---|---|
-| `GET /api/status` | Live-Status: aktive Quelle, Pegel des einen oder der zwei Eingänge, Hörer, Netzwerk, MQTT- und Sonos-Zustand |
+| `GET /api/status` | Live-Status: aktive Quelle, Pegel des einen oder der zwei Eingänge, Hörer, Netzwerk, MQTT- und Sonos-Zustand, der Song |
 | `GET /api/settings` | Alle Einstellungen plus Metadaten (Bereiche, Optionen) |
 | `PATCH /api/settings` | Einstellungen ändern: `{"rumble": true, "eq2_gain": 3.5}`. `{"two_inputs": true}` schaltet den zweiten Eingang ein |
 | `POST /api/eq/reset` | Equalizer linear |
 | `GET /api/sonos` | Ergebnis der letzten Lautsprechersuche: `{"scanning", "scanned", "speakers": [{"name", "ip", "uuid"}]}` |
 | `POST /api/sonos/scan` | Nach Sonos-Lautsprechern suchen (dauert etwa 3 s, `GET /api/sonos` abfragen) |
 | `POST /api/sonos/play`, `POST /api/sonos/stop` | Den Stream auf dem ausgewählten Lautsprecher starten oder stoppen; `409`, wenn keiner ausgewählt ist |
+| `POST /api/song/identify` | Den Song, der gerade läuft, jetzt noch einmal erkennen; `409`, wenn die Songerkennung aus ist oder nichts spielt. Ein optionaler Body `{"seconds": 20}` schickt einen längeren Ausschnitt (bis 30 s); das kann bei einem Song helfen, der nicht gefunden wird |
 | `POST /api/restart` | Neustart |
 | `POST /api/factory_reset` | Alle Einstellungen löschen, Body `{"confirm": "RESET"}` |
 | `POST /api/ota` | Firmware-Image als roher Request-Body |
@@ -625,6 +705,10 @@ Der Sonos-Lautsprecher ist eine Einstellung wie jede andere: `sonos_ip`, `sonos_
 `sonos_uuid` (setze alle drei aus einem Eintrag von `GET /api/sonos`, oder nur `sonos_ip` und
 leere die anderen beiden). `/api/status` meldet `"sonos": {"state", "error"}` mit den Zuständen
 `idle`, `starting`, `playing`, `stopping` und `error`.
+
+Die Songerkennung wird mit `song_enabled` und `song_api_key` eingeschaltet; der Schlüssel wird
+nie zurückgegeben, `song_api_key_set` sagt, ob einer gesetzt ist. `/api/status` meldet
+`"song": {"enabled", "state", "title", "artist", "album", "year", "cover", "error"}`.
 
 Der Stream selbst liegt auf Port 8000: `http://<ip>:8000/stream.aac` (ADTS AAC-LC, stereo). Bis
 zu 4 Player können gleichzeitig hören.
@@ -688,6 +772,7 @@ Screenshots in `docs/` stammen daraus.
 ```sh
 ./test/run.sh                 # Host-Tests (reines C, kein ESP-IDF nötig), laufen auch in der CI
 python3 tools/mock_sonos.py   # ein Sonos-Haushalt, um die Sonos-Funktion ohne Lautsprecher auszuprobieren
+python3 tools/audiotag_try.py clip.aac   # was sagt AudioTag zu dieser Datei? (braucht deinen Schlüssel)
 ```
 
 Der simulierte Haushalt beantwortet die Lautsprechersuche und die UPnP-Aufrufe und öffnet den
@@ -734,6 +819,11 @@ spielen also immer denselben Sender.
 **Wird der Ton komprimiert?**
 Ja, AAC-LC mit 128 bis 320 kbit/s (Standard 192), kodiert aus dem 24-Bit-Signal des ADC.
 
+**Schickt das Gerät etwas ins Internet?**
+Nur wenn du die [Songerkennung](#songerkennung) einschaltest. Die schickt 12 Sekunden von
+jedem Titel an AudioTag und die Namen von Interpret und Album an MusicBrainz. Alles andere
+bleibt in deinem Netzwerk.
+
 ## Fehlersuche
 
 | Problem | Lösung |
@@ -747,6 +837,10 @@ Ja, AAC-LC mit 128 bis 320 kbit/s (Standard 192), kodiert aus dem 24-Bit-Signal 
 | Clipping leuchtet | Eingangs-Trim oder Ausgangspegel senken oder Auto-Headroom einschalten. |
 | Musik wird nicht erkannt, oder der Lautsprecher stoppt zwischen den Titeln | Die Signalschwelle auf der Seite Inputs senken oder die Ausschaltverzögerung erhöhen. |
 | (Zwei Eingänge) Die Quelle springt hin und her | Die Schwelle des rauschenden Eingangs anheben oder die Ausschaltverzögerung erhöhen. |
+| Songerkennung: „API key missing" | Den AudioTag-Schlüssel auf der Seite Connect eintragen. |
+| Songerkennung: „AudioTag is not reachable" | Das Gerät braucht Internetzugang und einen DNS-Server. Bei statischer IP Gateway und DNS auf der Seite Connect prüfen. |
+| Songerkennung: ein Fehler, der mit „AudioTag:" beginnt | Das ist die Antwort von AudioTag, zum Beispiel ein falscher Schlüssel oder ein aufgebrauchtes Kontingent. Das Konto bei user.audiotag.info prüfen. |
+| Songs werden doppelt erkannt, oder die falsche Stelle zählt als neuer Titel | Die Pause zwischen den Titeln wird an der Signalschwelle des Eingangs gemessen (Seite Inputs). Sie gehört zwischen das Rauschen der Einlaufrille und leise Musik. |
 | Die Sonos-Suche findet nichts | Die Lautsprecher müssen im selben Netzwerk sein wie das Gerät. Über VLAN-Grenzen hinweg die IP-Adresse des Lautsprechers von Hand eintragen (Seite Connect). |
 | Sonos: „Speaker not reachable" | Der Lautsprecher ist aus oder hat eine neue Adresse und antwortet nicht auf die Suche. *Search* drücken und ihn neu auswählen. |
 | Sonos: „Speaker cannot open the stream" | Der Lautsprecher erreicht das Gerät nicht auf Port 8000 (Firewall, VLAN), oder es hören bereits 4 Player. |
@@ -770,6 +864,8 @@ main/
   mqtt_ha.c         MQTT und Home-Assistant-Discovery
   sonos.c           Sonos: Lautsprechersuche, Auto-Play und Auto-Stop (UPnP)
   sonos_xml.c       das bisschen XML dafür, ohne ESP-IDF-Abhängigkeiten
+  songrec.c         Songerkennung: Ausschnitt, AudioTag, Cover-Suche
+  song_parse.c      Antworten auswerten und Stream-Titel, ohne ESP-IDF-Abhängigkeiten
   network.c         Ethernet, statische IP, mDNS
   www/              gebaute Weboberfläche (erzeugt von tools/build_web.sh)
 web/                Quellen der Weboberfläche (HTML, JS, Tailwind CSS)

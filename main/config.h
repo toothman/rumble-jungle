@@ -109,6 +109,8 @@
 #define DEFAULT_SONOS_AUTOPLAY  1       /* only once a speaker is selected  */
 #define DEFAULT_SONOS_AUTOSTOP  1
 
+#define DEFAULT_SONG_ENABLED    0       /* audio leaves the house: opt-in   */
+
 /* ==========================================================================
  * Ports, stream and timing
  * ========================================================================== */
@@ -121,6 +123,23 @@
 #define STREAM_PREBUFFER_BYTES  (24 * 1024) /* sent to new listeners first  */
 
 #define SETTINGS_SAVE_DELAY_MS  3000    /* flash write after last change    */
+
+/* ==========================================================================
+ * Song recognition (AudioTag). The free allowance of AudioTag counts the
+ * seconds of audio sent, so the numbers below decide how far it goes.
+ * ========================================================================== */
+
+#define AUDIOTAG_URL            "https://audiotag.info/api"
+#define SONG_CLIP_SECONDS       12      /* audio sent per recognition. Less
+                                           is rejected as "too short", and
+                                           a rejected clip still counts     */
+#define SONG_CLIP_MARGIN_MS     250     /* on top, to be on the safe side   */
+#define SONG_GAP_MS             1000    /* this much quiet = a new track    */
+#define SONG_START_DELAY_MS     3000    /* into the track before listening  */
+#define SONG_ATTEMPTS           3       /* per track, if it is not found    */
+#define SONG_RETRY_DELAY_MS     20000   /* between two attempts             */
+#define SONG_MIN_INTERVAL_MS    20000   /* between two recognitions         */
+#define STREAM_ICY_METAINT      16000   /* stream bytes between two titles  */
 
 /* ==========================================================================
  * Advanced - only change if you know why

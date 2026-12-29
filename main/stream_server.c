@@ -7,9 +7,14 @@
  *
  * New listeners first get the last STREAM_PREBUFFER_BYTES of audio, which
  * lets players fill their buffer and start almost immediately.
+ *
+ * While the song recognition is switched on, a player that asks for it
+ * ("Icy-MetaData: 1") gets the title of the song woven into the stream
+ * every STREAM_ICY_METAINT bytes (ICY metadata, as internet radio does it).
  */
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -19,6 +24,8 @@
 #include "esp_heap_caps.h"
 #include "app_config.h"
 #include "settings.h"
+#include "song_parse.h"
+#include "songrec.h"
 #include "stream_server.h"
 
 #define RECV_TIMEOUT_S   2
@@ -29,6 +36,7 @@ typedef struct {
     int             fd;            /* -1 = free slot */
     RingbufHandle_t fifo;
     volatile bool   kill;
+    bool            icy;           /* wants titles in the stream */
 } client_t;
 
 static const char *TAG = "stream";
@@ -103,17 +111,51 @@ static void hist_copy_to(RingbufHandle_t fifo)
 /* Clients                                                                  */
 /* ------------------------------------------------------------------------ */
 
+/* The title block that is due: the title if it is new, else "no change" */
+static bool send_title(int fd, uint32_t *seq, bool *sent)
+{
+    static const uint8_t k_unchanged = 0;
+    const uint32_t now = songrec_seq();
+    if (*sent && now == *seq) return send_all(fd, &k_unchanged, 1);
+
+    char title[200];
+    uint8_t block[1 + 16 * 14];
+    songrec_stream_title(title, sizeof(title));
+    const size_t len = icy_title_block(block, sizeof(block), title);
+    *seq = now;
+    *sent = true;
+    return send_all(fd, block, len);
+}
+
 static void client_task(void *arg)
 {
     client_t *c = arg;
     const int slot = c - s_clients;
     ESP_LOGI(TAG, "Listener connected (slot %d)", slot);
 
+    size_t until_title = STREAM_ICY_METAINT;
+    uint32_t title_seq = 0;
+    bool title_sent = false;
+
     while (!c->kill) {
         size_t len = 0;
         uint8_t *data = xRingbufferReceiveUpTo(c->fifo, &len, pdMS_TO_TICKS(1000), 4096);
         if (!data) continue;
-        bool ok = send_all(c->fd, data, len);
+        bool ok = true;
+        if (!c->icy) {
+            ok = send_all(c->fd, data, len);
+        } else {
+            for (size_t off = 0; ok && off < len; ) {
+                const size_t n = len - off < until_title ? len - off : until_title;
+                ok = send_all(c->fd, data + off, n);
+                off += n;
+                until_title -= n;
+                if (ok && until_title == 0) {
+                    ok = send_title(c->fd, &title_seq, &title_sent);
+                    until_title = STREAM_ICY_METAINT;
+                }
+            }
+        }
         vRingbufferReturnItem(c->fifo, data);
         if (!ok) c->kill = true;
     }
@@ -129,18 +171,33 @@ static void client_task(void *arg)
     vTaskDelete(NULL);
 }
 
-static void build_ok_header(char *buf, size_t len)
+/* True if the player asked for titles ("Icy-MetaData: 1") */
+static bool wants_titles(const char *req)
+{
+    const char *h = strcasestr(req, "\nicy-metadata:");
+    if (!h) return false;
+    h += strlen("\nicy-metadata:");
+    while (*h == ' ') h++;
+    return *h == '1';
+}
+
+/* Returns whether the stream will carry titles */
+static bool build_ok_header(char *buf, size_t len, const char *req)
 {
     settings_t s;
     settings_get(&s);
+    const bool icy = s.song.enabled && wants_titles(req);
+    char metaint[40] = "";
+    if (icy) snprintf(metaint, sizeof(metaint), "icy-metaint: %d\r\n", STREAM_ICY_METAINT);
     snprintf(buf, len,
              "HTTP/1.0 200 OK\r\n"
              "Content-Type: audio/aac\r\n"
              "Cache-Control: no-cache, no-store\r\n"
              "Connection: close\r\n"
              "icy-name: %s\r\n"
-             "icy-br: %u\r\n\r\n",
-             s.stream.name, (unsigned)(settings_bitrate_bps(s.stream.bitrate) / 1000));
+             "icy-br: %u\r\n%s\r\n",
+             s.stream.name, (unsigned)(settings_bitrate_bps(s.stream.bitrate) / 1000), metaint);
+    return icy;
 }
 
 static void redirect_to_ui(int fd)
@@ -183,8 +240,8 @@ static void handle_new_client(int fd)
         return;
     }
 
-    char hdr[256];
-    build_ok_header(hdr, sizeof(hdr));
+    char hdr[320];
+    const bool icy = build_ok_header(hdr, sizeof(hdr), req);
     if (is_head) { send_all(fd, hdr, strlen(hdr)); close(fd); return; }
 
     /* Find a free slot */
@@ -219,11 +276,12 @@ static void handle_new_client(int fd)
     hist_copy_to(fifo);
     c->fifo = fifo;
     c->kill = false;
+    c->icy = icy;
     xSemaphoreGive(s_lock);
 
     char name[24];
     snprintf(name, sizeof(name), "stream_tx%d", (int)(c - s_clients));
-    if (xTaskCreatePinnedToCore(client_task, name, 3072, c, NET_TASK_PRIORITY, NULL,
+    if (xTaskCreatePinnedToCore(client_task, name, 4096, c, NET_TASK_PRIORITY, NULL,
                                 NET_TASK_CORE) != pdPASS) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         c->fd = -1;

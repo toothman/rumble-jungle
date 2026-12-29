@@ -11,6 +11,8 @@
  *   POST /api/sonos/scan      search for speakers (runs in the background)
  *   POST /api/sonos/play      start the stream on the selected speaker
  *   POST /api/sonos/stop      stop it
+ *   POST /api/song/identify   recognise the song that is playing, now
+ *   GET  /nocover.svg         picture for "no cover" (Home Assistant)
  *   POST /api/restart         restart
  *   POST /api/factory_reset   {"confirm":"RESET"}
  *   POST /api/ota             raw firmware image (.bin)
@@ -27,6 +29,7 @@
 #include "esp_app_desc.h"
 #include "esp_idf_version.h"
 #include "esp_ota_ops.h"
+#include "esp_rom_crc.h"
 #include "cJSON.h"
 #include "app_config.h"
 #include "settings.h"
@@ -35,6 +38,7 @@
 #include "stream_server.h"
 #include "mqtt_ha.h"
 #include "sonos.h"
+#include "songrec.h"
 #include "web_server.h"
 
 #define MAX_BODY       8192
@@ -49,16 +53,17 @@ extern const uint8_t app_js_gz_end[]       asm("_binary_app_js_gz_end");
 extern const uint8_t app_css_gz_start[]    asm("_binary_app_css_gz_start");
 extern const uint8_t app_css_gz_end[]      asm("_binary_app_css_gz_end");
 
+/* The ETag is a checksum of the file: a browser must never keep an old
+ * page or script after an update, whatever the version number says.     */
 typedef struct {
     const uint8_t *start, *end;
     const char *type;
+    char etag[12];
 } asset_t;
 
-static const asset_t k_index = { index_html_gz_start, index_html_gz_end, "text/html; charset=utf-8" };
-static const asset_t k_js    = { app_js_gz_start, app_js_gz_end, "application/javascript" };
-static const asset_t k_css   = { app_css_gz_start, app_css_gz_end, "text/css" };
-
-static char s_etag[64];
+static asset_t s_index = { index_html_gz_start, index_html_gz_end, "text/html; charset=utf-8", "" };
+static asset_t s_js    = { app_js_gz_start, app_js_gz_end, "application/javascript", "" };
+static asset_t s_css   = { app_css_gz_start, app_css_gz_end, "text/css", "" };
 
 /* ------------------------------------------------------------------------ */
 /* Helpers                                                                  */
@@ -145,14 +150,14 @@ static esp_err_t asset_handler(httpd_req_t *req)
 
     char inm[64];
     if (httpd_req_get_hdr_value_str(req, "If-None-Match", inm, sizeof(inm)) == ESP_OK &&
-        strcmp(inm, s_etag) == 0) {
+        strcmp(inm, a->etag) == 0) {
         httpd_resp_set_status(req, "304 Not Modified");
         return httpd_resp_send(req, NULL, 0);
     }
     httpd_resp_set_type(req, a->type);
     httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
     httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
-    httpd_resp_set_hdr(req, "ETag", s_etag);
+    httpd_resp_set_hdr(req, "ETag", a->etag);
     return httpd_resp_send(req, (const char *)a->start, a->end - a->start);
 }
 
@@ -210,6 +215,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddStringToObject(m, "device_id", mqtt_ha_device_id());
 
     cJSON_AddItemToObject(o, "sonos", sonos_status_json());
+    cJSON_AddItemToObject(o, "song", songrec_status_json());
 
     cJSON_AddNumberToObject(o, "heap_free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(o, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -308,6 +314,42 @@ static esp_err_t sonos_control_handler(httpd_req_t *req)
     return send_ok(req);
 }
 
+static esp_err_t song_identify_handler(httpd_req_t *req)
+{
+    settings_t s;
+    settings_get(&s);
+    if (!s.song.enabled) return send_error(req, "409 Conflict", "song recognition is switched off");
+    if (!s.song.api_key[0]) return send_error(req, "409 Conflict", "API key missing");
+    /* Optional body: {"seconds": 20} for a longer clip */
+    int seconds = 0;
+    if (req->content_len > 0) {
+        char *body = read_body(req);
+        if (!body) return ESP_FAIL;
+        cJSON *obj = cJSON_Parse(body);
+        free(body);
+        const cJSON *sec = cJSON_GetObjectItem(obj, "seconds");
+        if (cJSON_IsNumber(sec)) seconds = sec->valueint;
+        cJSON_Delete(obj);
+    }
+    if (!songrec_request(seconds)) return send_error(req, "409 Conflict", "nothing is playing");
+    return send_ok(req);
+}
+
+/* A record, for players that want a picture when no cover is known */
+static esp_err_t nocover_handler(httpd_req_t *req)
+{
+    static const char k_svg[] =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 500 500\">"
+        "<rect width=\"500\" height=\"500\" fill=\"#06110c\"/>"
+        "<circle cx=\"250\" cy=\"250\" r=\"210\" fill=\"#101a15\" stroke=\"#22332a\" stroke-width=\"4\"/>"
+        "<circle cx=\"250\" cy=\"250\" r=\"160\" fill=\"none\" stroke=\"#17241d\" stroke-width=\"40\"/>"
+        "<circle cx=\"250\" cy=\"250\" r=\"66\" fill=\"#1c4430\"/>"
+        "<circle cx=\"250\" cy=\"250\" r=\"10\" fill=\"#06110c\"/></svg>";
+    httpd_resp_set_type(req, "image/svg+xml");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, k_svg, sizeof(k_svg) - 1);
+}
+
 static esp_err_t restart_handler(httpd_req_t *req)
 {
     ESP_LOGW(TAG, "Restart requested");
@@ -391,8 +433,12 @@ static esp_err_t ota_handler(httpd_req_t *req)
 
 void web_server_start(void)
 {
-    snprintf(s_etag, sizeof(s_etag), "\"%s-%s\"", esp_app_get_description()->version,
-             esp_app_get_description()->time);
+    asset_t *const assets[] = { &s_index, &s_js, &s_css };
+    for (size_t i = 0; i < sizeof(assets) / sizeof(assets[0]); i++) {
+        asset_t *a = assets[i];
+        snprintf(a->etag, sizeof(a->etag), "\"%08x\"",
+                 (unsigned)esp_rom_crc32_le(0, a->start, a->end - a->start));
+    }
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = WEB_PORT;
@@ -412,10 +458,10 @@ void web_server_start(void)
     }
 
     const httpd_uri_t routes[] = {
-        { .uri = "/",                  .method = HTTP_GET,   .handler = asset_handler, .user_ctx = (void *)&k_index },
-        { .uri = "/index.html",        .method = HTTP_GET,   .handler = asset_handler, .user_ctx = (void *)&k_index },
-        { .uri = "/app.js",            .method = HTTP_GET,   .handler = asset_handler, .user_ctx = (void *)&k_js },
-        { .uri = "/app.css",           .method = HTTP_GET,   .handler = asset_handler, .user_ctx = (void *)&k_css },
+        { .uri = "/",                  .method = HTTP_GET,   .handler = asset_handler, .user_ctx = &s_index },
+        { .uri = "/index.html",        .method = HTTP_GET,   .handler = asset_handler, .user_ctx = &s_index },
+        { .uri = "/app.js",            .method = HTTP_GET,   .handler = asset_handler, .user_ctx = &s_js },
+        { .uri = "/app.css",           .method = HTTP_GET,   .handler = asset_handler, .user_ctx = &s_css },
         { .uri = "/api/status",        .method = HTTP_GET,   .handler = status_handler },
         { .uri = "/api/settings",      .method = HTTP_GET,   .handler = settings_get_handler },
         { .uri = "/api/settings",      .method = HTTP_PATCH, .handler = settings_patch_handler },
@@ -425,6 +471,8 @@ void web_server_start(void)
         { .uri = "/api/sonos/scan",    .method = HTTP_POST,  .handler = sonos_scan_handler },
         { .uri = "/api/sonos/play",    .method = HTTP_POST,  .handler = sonos_control_handler, .user_ctx = (void *)true },
         { .uri = "/api/sonos/stop",    .method = HTTP_POST,  .handler = sonos_control_handler, .user_ctx = (void *)false },
+        { .uri = "/api/song/identify", .method = HTTP_POST,  .handler = song_identify_handler },
+        { .uri = "/nocover.svg",       .method = HTTP_GET,   .handler = nocover_handler },
         { .uri = "/api/restart",       .method = HTTP_POST,  .handler = restart_handler },
         { .uri = "/api/factory_reset", .method = HTTP_POST,  .handler = factory_reset_handler },
         { .uri = "/api/ota",           .method = HTTP_POST,  .handler = ota_handler },

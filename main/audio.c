@@ -4,7 +4,7 @@
  *
  *   ADC A (I2S0, master) --+
  *                          +-> mixer -> rumble/EQ/gain -> limiter -> AAC -> stream server
- *   ADC B (I2S1, slave) ---+
+ *   ADC B (I2S1, slave) ---+                                        +-> song recognition
  *
  * ADC B is optional (setting "two_inputs"). Both controllers always run;
  * without the second ADC the mixer ignores whatever the open pin reads.
@@ -30,6 +30,7 @@
 #include "dsp.h"
 #include "mixer.h"
 #include "stream_server.h"
+#include "songrec.h"
 #include "audio.h"
 
 #define SOFT_CLIP_KNEE   0.891f  /* -1 dBFS, soft limiting above this */
@@ -261,6 +262,7 @@ static void audio_task(void *arg)
         if (esp_audio_enc_process(enc, &in_f, &out_f) == ESP_AUDIO_ERR_OK &&
             out_f.encoded_bytes > 0) {
             stream_server_broadcast(out, out_f.encoded_bytes);
+            songrec_feed(out, out_f.encoded_bytes);
             s_running = true;
         }
     }

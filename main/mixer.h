@@ -22,6 +22,7 @@ typedef struct {
     float           level_dbfs[NUM_INPUTS];   /* peak with ~20 dB/s fall-back */
     bool            signal[NUM_INPUTS];       /* after on/off hold times      */
     active_source_t active;
+    uint32_t        track_seq;                /* counts up when a track starts */
 } mixer_status_t;
 
 /* Applies the audio settings (trim, thresholds, mode, timing). Any task.

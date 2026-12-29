@@ -28,6 +28,7 @@ typedef enum {
     SG_STREAM = 1 << 3,
     SG_SONOS  = 1 << 4,
     SG_HW     = 1 << 5,
+    SG_SONG   = 1 << 6,
 } settings_group_t;
 
 typedef enum { SET_FROM_BOOT, SET_FROM_WEB, SET_FROM_MQTT, SET_FROM_DEVICE } settings_source_t;
@@ -85,12 +86,18 @@ typedef struct {
 } hw_settings_t;
 
 typedef struct {
+    bool enabled;                       /* recognise the song that plays      */
+    char api_key[65];                   /* AudioTag API key                   */
+} song_settings_t;
+
+typedef struct {
     audio_settings_t  audio;
     mqtt_settings_t   mqtt;
     net_settings_t    net;
     stream_settings_t stream;
     sonos_settings_t  sonos;
     hw_settings_t     hw;
+    song_settings_t   song;
 } settings_t;
 
 typedef enum { F_BOOL, F_FLOAT, F_INT, F_ENUM, F_STR } field_type_t;
