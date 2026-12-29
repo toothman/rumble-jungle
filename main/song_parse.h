@@ -18,7 +18,7 @@ typedef struct {
     int      confidence;
 } song_match_t;
 
-typedef enum { AT_WAIT, AT_FOUND, AT_NOT_FOUND, AT_ERROR } audiotag_result_t;
+typedef enum { AT_WAIT, AT_FOUND, AT_NOT_FOUND, AT_REJECTED, AT_ERROR } audiotag_result_t;
 
 /* Reads an answer of the AudioTag API ("identify" or "get_result").
  *
@@ -28,7 +28,10 @@ typedef enum { AT_WAIT, AT_FOUND, AT_NOT_FOUND, AT_ERROR } audiotag_result_t;
  *                 highest confidence wins, and of the albums it appears on
  *                 the oldest (usually the original, not a compilation)
  *   AT_NOT_FOUND  AudioTag does not know the song
- *   AT_ERROR      err says why
+ *   AT_REJECTED   AudioTag refuses the request (wrong key, allowance used
+ *                 up, clip too short); err is its message. Trying again
+ *                 will not help, and what was sent is counted all the same
+ *   AT_ERROR      the answer makes no sense; err says why
  */
 audiotag_result_t audiotag_parse(const char *json, char *token, size_t token_len,
                                  song_match_t *out, char *err, size_t errlen);

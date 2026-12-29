@@ -527,11 +527,16 @@ nur etwas, wenn du Guthaben gekauft hast.
   der Nadel. Das Gerät wartet 3 Sekunden, nimmt 12 Sekunden auf und schickt sie los.
 - **Nicht gefunden?** Es versucht es noch zweimal im Abstand von 20 Sekunden, mit einer
   anderen Stelle des Songs.
+- **AudioTag lehnt ab** (falscher Schlüssel, Kontingent aufgebraucht)? Das Gerät fragt eine
+  Stunde lang nicht mehr, weil auch ein abgelehnter Ausschnitt vom Kontingent abgeht. Ein
+  neuer Schlüssel, Aus- und Einschalten der Songerkennung oder der runde Pfeil auf der Seite
+  Live beenden die Pause.
 - **Mehrere Alben?** AudioTag nennt jedes Album, auf dem ein Song erschienen ist. Das älteste
   gewinnt; das ist meist das Originalalbum und keine Compilation.
 - **Cover.** MusicBrainz wird nach Interpret und Album durchsucht. Passt nichts, wird der Song
   ohne Cover angezeigt.
 - **Die Platte ist zu Ende:** Der Song verschwindet zusammen mit dem Signal.
+- **(Zwei Eingänge)** Kommt ein anderer Eingang auf Sendung, zählt das als neuer Titel.
 - Der runde Pfeil neben dem Song auf der Seite Live erkennt den aktuellen Song noch einmal.
 
 ### Grenzen
@@ -690,7 +695,7 @@ Die Weboberfläche nutzt eine kleine JSON-API, die du auch aus Skripten verwende
 | `GET /api/sonos` | Ergebnis der letzten Lautsprechersuche: `{"scanning", "scanned", "speakers": [{"name", "ip", "uuid"}]}` |
 | `POST /api/sonos/scan` | Nach Sonos-Lautsprechern suchen (dauert etwa 3 s, `GET /api/sonos` abfragen) |
 | `POST /api/sonos/play`, `POST /api/sonos/stop` | Den Stream auf dem ausgewählten Lautsprecher starten oder stoppen; `409`, wenn keiner ausgewählt ist |
-| `POST /api/song/identify` | Den Song, der gerade läuft, jetzt noch einmal erkennen; `409`, wenn die Songerkennung aus ist oder nichts spielt. Ein optionaler Body `{"seconds": 20}` schickt einen längeren Ausschnitt (bis 30 s); das kann bei einem Song helfen, der nicht gefunden wird |
+| `POST /api/song/identify` | Den Song, der gerade läuft, jetzt noch einmal erkennen; `409`, wenn die Songerkennung aus ist oder nichts spielt. Ein optionaler Body `{"seconds": 20}` schickt einen längeren Ausschnitt (12 bis 30 s); das kann bei einem Song helfen, der nicht gefunden wird |
 | `POST /api/restart` | Neustart |
 | `POST /api/factory_reset` | Alle Einstellungen löschen, Body `{"confirm": "RESET"}` |
 | `POST /api/ota` | Firmware-Image als roher Request-Body |
@@ -839,7 +844,7 @@ bleibt in deinem Netzwerk.
 | (Zwei Eingänge) Die Quelle springt hin und her | Die Schwelle des rauschenden Eingangs anheben oder die Ausschaltverzögerung erhöhen. |
 | Songerkennung: „API key missing" | Den AudioTag-Schlüssel auf der Seite Connect eintragen. |
 | Songerkennung: „AudioTag is not reachable" | Das Gerät braucht Internetzugang und einen DNS-Server. Bei statischer IP Gateway und DNS auf der Seite Connect prüfen. |
-| Songerkennung: ein Fehler, der mit „AudioTag:" beginnt | Das ist die Antwort von AudioTag, zum Beispiel ein falscher Schlüssel oder ein aufgebrauchtes Kontingent. Das Konto bei user.audiotag.info prüfen. |
+| Songerkennung: ein Fehler, der mit „AudioTag:" beginnt | Das ist die Antwort von AudioTag, zum Beispiel ein falscher Schlüssel oder ein aufgebrauchtes Kontingent. Das Konto bei user.audiotag.info prüfen. Das Gerät wartet danach eine Stunde, bevor es wieder fragt; ein neuer Schlüssel oder der runde Pfeil auf der Seite Live beenden das Warten. |
 | Songs werden doppelt erkannt, oder die falsche Stelle zählt als neuer Titel | Die Pause zwischen den Titeln wird an der Signalschwelle des Eingangs gemessen (Seite Inputs). Sie gehört zwischen das Rauschen der Einlaufrille und leise Musik. |
 | Die Sonos-Suche findet nichts | Die Lautsprecher müssen im selben Netzwerk sein wie das Gerät. Über VLAN-Grenzen hinweg die IP-Adresse des Lautsprechers von Hand eintragen (Seite Connect). |
 | Sonos: „Speaker not reachable" | Der Lautsprecher ist aus oder hat eine neue Adresse und antwortet nicht auf die Suche. *Search* drücken und ihn neu auswählen. |

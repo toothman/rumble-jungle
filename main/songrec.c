@@ -6,7 +6,8 @@
  * moment, lets the audio task copy SONG_CLIP_SECONDS of the AAC stream into
  * a buffer, uploads that clip to AudioTag and polls for the answer. A song
  * that is not found is tried again a little later, SONG_ATTEMPTS times in
- * all. The cover comes from the Cover Art Archive, looked up through a
+ * all; a request that AudioTag refuses is not, because refused clips are
+ * counted against the allowance too. The cover comes from the Cover Art Archive, looked up through a
  * MusicBrainz search for artist and album.
  *
  * Nothing here runs, and no request leaves the device, unless the feature
@@ -35,6 +36,7 @@
 #define RESULT_TIMEOUT_MS  45000
 #define RESULT_POLL_MS     1500
 #define MAX_RESPONSE       (64 * 1024)
+#define REJECT_BACKOFF_MS   (60 * 60 * 1000)   /* after AudioTag refused a request */
 #define UPLOAD_CHUNK       4096
 #define BOUNDARY           "----RumbleJungle7d3a91c4"
 
@@ -44,7 +46,7 @@
 #define CLIP_FRAMES        FRAMES_FOR(CLIP_MS)
 #define CLIP_MAX_SECONDS   30      /* longest clip that can be asked for */
 /* Room for the highest bitrate, plus a quarter */
-#define CLIP_MAX_BYTES     (CLIP_MAX_SECONDS * (320000 / 8) * 5 / 4)
+#define CLIP_MAX_BYTES     ((CLIP_MAX_SECONDS + 1) * (320000 / 8) * 5 / 4)
 
 #define MAX_COVER_TRIES    3
 #define MB_ATTEMPTS        4
@@ -154,13 +156,27 @@ cJSON *songrec_status_json(void)
     return o;
 }
 
+/* Music is on air. "active" alone does not say so: with the source fixed
+ * to an input, that input is on air even while it is silent.              */
+static bool is_playing(const mixer_status_t *m)
+{
+    switch (m->active) {
+    case ACTIVE_A:   return m->signal[INPUT_A];
+    case ACTIVE_B:   return m->signal[INPUT_B];
+    case ACTIVE_MIX: return m->signal[INPUT_A] || m->signal[INPUT_B];
+    default:         return false;
+    }
+}
+
 bool songrec_request(int seconds)
 {
     mixer_status_t m;
     mixer_get_status(&m);
     song_status_t st;
     songrec_get_status(&st);
-    if (st.state == SONG_OFF || m.active == ACTIVE_NONE) return false;
+    if (st.state == SONG_OFF || !is_playing(&m)) return false;
+    /* A clip shorter than the usual one is rejected, and counted */
+    if (seconds > 0 && seconds < SONG_CLIP_SECONDS) seconds = SONG_CLIP_SECONDS;
     if (seconds > CLIP_MAX_SECONDS) seconds = CLIP_MAX_SECONDS;
     s_req_seconds = seconds > 0 ? seconds : 0;
     s_req_identify = true;
@@ -423,15 +439,44 @@ static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
     if (groups & SG_SONG) s_cfg_dirty = true;
 }
 
+/* True if the song settings differ from cfg. A change that leaves them as
+ * they were (switched off and on again) is none.                          */
+static bool settings_differ(const song_settings_t *cfg)
+{
+    if (!s_cfg_dirty) return false;
+    s_cfg_dirty = false;
+    settings_t s;
+    settings_get(&s);
+    if (s.song.enabled == cfg->enabled && !strcmp(s.song.api_key, cfg->api_key)) return false;
+    s_cfg_dirty = true;     /* the top of the loop takes it from here */
+    return true;
+}
+
+/* What a clip was recorded from. If it differs later, the answer to the
+ * clip belongs to the past.                                              */
+typedef struct { uint32_t track; active_source_t source; } clip_origin_t;
+
+static bool still_current(const clip_origin_t *o, const song_settings_t *cfg)
+{
+    mixer_status_t mix;
+    mixer_get_status(&mix);
+    return mix.track_seq == o->track && mix.active == o->source && is_playing(&mix) &&
+           !settings_differ(cfg);
+}
+
 static void songrec_task(void *arg)
 {
     song_settings_t cfg = { 0 };
     bool was_on = false, was_playing = false;
     bool pending = false;       /* the current track still has to be recognised */
     bool listening = false;     /* the clip is being recorded                   */
-    uint32_t track = 0, clip_track = 0;
+    uint32_t track = 0;
+    active_source_t source = ACTIVE_NONE;
+    clip_origin_t origin = { 0 };
     int attempts = 0, frames = CLIP_FRAMES;
     int64_t due = 0, last_start = -SONG_MIN_INTERVAL_MS;
+    int64_t blocked_until = 0;  /* AudioTag refused: nothing is sent until then */
+    char blocked_why[64] = "";
 
     while (true) {
         const bool notified = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(TICK_MS)) > 0;
@@ -441,8 +486,11 @@ static void songrec_task(void *arg)
             s_cfg_dirty = false;
             settings_t s;
             settings_get(&s);
-            /* A new key gets a new chance right away */
-            if (was_on && strcmp(s.song.api_key, cfg.api_key) != 0) was_on = false;
+            /* A new key, or off and on again: a new chance right away */
+            if (strcmp(s.song.api_key, cfg.api_key) != 0 || s.song.enabled != cfg.enabled) {
+                was_on = false;
+                blocked_until = 0;
+            }
             cfg = s.song;
         }
         if (!cfg.enabled || !cfg.api_key[0]) {
@@ -456,23 +504,39 @@ static void songrec_task(void *arg)
 
         mixer_status_t mix;
         mixer_get_status(&mix);
-        const bool playing = mix.active != ACTIVE_NONE;
+        const bool playing = is_playing(&mix);
+
+        if (blocked_until) {
+            /* AudioTag has refused a request, and every further one would
+             * be refused and counted as well. Wait, unless asked.          */
+            if (now < blocked_until && !s_req_identify) {
+                clip_abort();
+                listening = pending = false;
+                if (playing) set_state(SONG_ERROR, blocked_why);
+                else set_state(SONG_IDLE, NULL);
+                continue;
+            }
+            blocked_until = 0;
+            was_on = false;
+        }
 
         if (!was_on) {
             /* Just switched on: recognise what is playing right now */
             was_on = true;
             was_playing = playing;
             track = mix.track_seq;
+            source = mix.active;
+            clip_abort();
+            listening = false;
             pending = playing;
             attempts = 0;
             due = now;
             set_state(playing ? SONG_LISTENING : SONG_IDLE, NULL);
         }
 
-        if (mix.track_seq != track) {
-            /* A new track: forget the old song. A clip that spans the gap
-             * is of no use.                                               */
-            track = mix.track_seq;
+        if (mix.track_seq != track || (playing && was_playing && mix.active != source)) {
+            /* A new track, or another input was put on air: forget the old
+             * song. A clip that spans the change is of no use.             */
             clip_abort();
             listening = false;
             pending = true;
@@ -480,11 +544,14 @@ static void songrec_task(void *arg)
             due = now + SONG_START_DELAY_MS;
             set_state(playing ? SONG_LISTENING : SONG_IDLE, NULL);
         }
+        track = mix.track_seq;
+        source = mix.active;
+
         if (s_req_identify) {
             s_req_identify = false;
             if (playing && !listening) {
                 const int seconds = s_req_seconds;
-                if (seconds) frames = FRAMES_FOR(seconds * 1000);
+                if (seconds) frames = FRAMES_FOR(seconds * 1000 + SONG_CLIP_MARGIN_MS);
                 pending = true;
                 attempts = SONG_ATTEMPTS - 1;   /* asked for once: try once */
                 due = now;
@@ -515,7 +582,7 @@ static void songrec_task(void *arg)
             }
             listening = true;
             last_start = now;
-            clip_track = track;
+            origin = (clip_origin_t){ .track = track, .source = source };
             set_state(SONG_LISTENING, NULL);
         }
 
@@ -527,11 +594,18 @@ static void songrec_task(void *arg)
         char err[64] = "";
         const audiotag_result_t r = identify(cfg.api_key, &match, err, sizeof(err));
 
-        /* That took a while. If the track or the settings have changed in
-         * the meantime, the answer belongs to the past; the top of the
-         * loop deals with what is playing now.                            */
-        mixer_get_status(&mix);
-        if (mix.track_seq != clip_track || mix.active == ACTIVE_NONE || s_cfg_dirty) continue;
+        if (r == AT_REJECTED) {
+            /* Whatever is playing: the next request would fare no better */
+            strlcpy(blocked_why, err, sizeof(blocked_why));
+            blocked_until = now_ms() + REJECT_BACKOFF_MS;
+            set_state(SONG_ERROR, err);
+            continue;
+        }
+
+        /* That took a while. If the track, the source or the settings have
+         * changed in the meantime, the answer belongs to the past; the top
+         * of the loop deals with what is playing now.                      */
+        if (!still_current(&origin, &cfg)) continue;
 
         if (r == AT_FOUND) {
             ESP_LOGI(TAG, "Found: %s - %s (%s, %u)", match.artist, match.title, match.album,
@@ -539,16 +613,14 @@ static void songrec_task(void *arg)
             set_found(&match, "");
             char cover[128];
             find_cover(&match, cover, sizeof(cover));
-            mixer_get_status(&mix);
-            if (cover[0] && mix.track_seq == clip_track && mix.active != ACTIVE_NONE && !s_cfg_dirty) {
-                set_found(&match, cover);
-            }
+            if (cover[0] && still_current(&origin, &cfg)) set_found(&match, cover);
             continue;
         }
 
+        /* Not found, or the answer never came: another part of the song,
+         * or another moment, may do better                                 */
         if (r == AT_ERROR) set_state(SONG_ERROR, err);
         if (++attempts < SONG_ATTEMPTS) {
-            /* Another part of the song may be easier to recognise */
             pending = true;
             due = now_ms() + SONG_RETRY_DELAY_MS;
             if (r != AT_ERROR) set_state(SONG_LISTENING, NULL);

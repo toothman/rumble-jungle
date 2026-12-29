@@ -105,19 +105,22 @@ static void detect(int i, float block_peak, uint32_t block_ms, float fall)
 }
 
 /* Track detection for the song recognition: music that comes back after
- * SONG_GAP_MS of quiet is the start of a track - the gap between two songs
- * on a record, or the needle dropping. The loudness is the RMS of the
- * block, which a click in the gap hardly moves; a single loud block is
- * taken for a click as well.                                              */
-static void detect_track(float rms, float threshold, uint32_t block_ms)
+ * SONG_GAP_MS below the signal threshold is the start of a track - the gap
+ * between two songs on a record, or the needle dropping. It is judged by
+ * the peak of each block, like the signal detection and the level meter,
+ * so the threshold means the same everywhere.
+ *
+ * Music is TRACK_LOUD_BLOCKS loud blocks in a row. Fewer are a click in
+ * the gap: they neither end the gap nor count as quiet.                  */
+static void detect_track(float peak, float threshold, uint32_t block_ms)
 {
-    if (rms >= threshold && ++s_loud_blocks >= TRACK_LOUD_BLOCKS) {
+    if (peak < threshold) {
+        s_loud_blocks = 0;
+        if (s_quiet_ms < QUIET_MAX_MS) s_quiet_ms += block_ms;
+    } else if (++s_loud_blocks >= TRACK_LOUD_BLOCKS) {
         if (s_quiet_ms >= SONG_GAP_MS) s_track_seq = s_track_seq + 1;
         s_quiet_ms = 0;
-        return;
     }
-    if (rms < threshold) s_loud_blocks = 0;
-    if (s_quiet_ms < QUIET_MAX_MS) s_quiet_ms += block_ms;
 }
 
 /* Decides which inputs should be audible; returns the reported source */
@@ -201,7 +204,7 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
 
     /* Raised-cosine cross-fade, one step per sample frame */
     const float step = 1000.0f / ((float)s_cfg.xfade_ms * AUDIO_SAMPLE_RATE);
-    float sum_sq = 0;
+    float out_peak = 0;
     for (int f = 0; f < frames; f++) {
         float g[NUM_INPUTS];
         for (int i = 0; i < NUM_INPUTS; i++) {
@@ -214,7 +217,7 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
         for (int ch = 0; ch < AUDIO_CHANNELS; ch++) {
             const int n = f * AUDIO_CHANNELS + ch;
             out[n] = in_a[n] * g[0] + in_b[n] * g[1];
-            sum_sq += out[n] * out[n];
+            out_peak = fmaxf(out_peak, fabsf(out[n]));
         }
     }
 
@@ -223,5 +226,5 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
     for (int i = 0; i < NUM_INPUTS; i++) {
         if (target[i] > 0) threshold = fminf(threshold, s_cfg.threshold[i]);
     }
-    detect_track(sqrtf(sum_sq / (float)(frames * AUDIO_CHANNELS)), threshold, block_ms);
+    detect_track(out_peak, threshold, block_ms);
 }

@@ -117,6 +117,7 @@ audiotag_result_t audiotag_parse(const char *json, char *token, size_t token_len
         }
         if (msg) snprintf(err, errlen, "AudioTag: %s", msg);
         else set_err(err, errlen, "AudioTag rejected the request");
+        res = AT_REJECTED;
         goto done;
     }
 

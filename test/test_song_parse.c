@@ -18,13 +18,13 @@ static audiotag_result_t parse(const char *json, char *token, song_match_t *m, c
 {
     memset(m, 0, sizeof(*m));
     err[0] = '\0';
-    return audiotag_parse(json, token, 32, m, err, 64);
+    return audiotag_parse(json, token, 40, m, err, 64);
 }
 
 static void test_audiotag(void)
 {
     song_match_t m;
-    char token[32] = "", err[64];
+    char token[40] = "", err[64];
 
     /* The examples of the AudioTag documentation */
     CHECK(parse("{ \"success\": true, \"job_status\": \"wait\", \"token\": \"7c0e41b2f9\","
@@ -38,6 +38,19 @@ static void test_audiotag(void)
     CHECK_STR(m.artist, "Queen");
     CHECK_STR(m.album, "Greatest Hits");
     CHECK(m.year == 1981 && m.confidence == 9);
+
+    /* What the service really sends: more keys, "error" is null or "" */
+    CHECK(parse("{\"success\": true, \"error\": null, \"token\": \"8e72c524e4629fc43abbe29fcf7714e2\","
+                " \"start_time\": 0, \"time_len\": 20, \"job_status\": \"wait\"}", token, &m, err) == AT_WAIT);
+    CHECK_STR(token, "8e72c524e4629fc43abbe29fcf7714e2");
+    CHECK(parse("{\"success\": true, \"error\": \"\", \"result\": \"found\", \"data\": [{\"time\": \"0 - 20\","
+                " \"confidence\": 145, \"tracks\": [[\"World That He Wants\", \"Jamiroquai\", \"Dynamite\", 2004]],"
+                " \"aid\": 10068760}], \"raw\": [{\"time\": \"0 - 20\", \"confidence\": 145, \"tracks\": [],"
+                " \"aid\": 10068760}]}", token, &m, err) == AT_FOUND);
+    CHECK_STR(m.title, "World That He Wants");
+    CHECK_STR(m.album, "Dynamite");
+    CHECK(m.year == 2004 && m.confidence == 145);
+    strcpy(token, "7c0e41b2f9");
 
     /* Still waiting, without a new token: the old one stays */
     CHECK(parse("{\"success\":true,\"result\":\"wait\"}", token, &m, err) == AT_WAIT);
@@ -78,10 +91,14 @@ static void test_audiotag(void)
 
     CHECK(parse("{\"success\":true,\"result\":\"not found\"}", token, &m, err) == AT_NOT_FOUND);
 
-    /* Errors */
-    CHECK(parse("{\"success\":false,\"error\":\"invalid API key\"}", token, &m, err) == AT_ERROR);
+    /* A refusal is not the same as an answer that makes no sense: the
+     * device does not try again after one. The real answer has more keys. */
+    CHECK(parse("{\"success\": false, \"error\": \"audio is too short\", \"token\": null,"
+                " \"start_time\": 0, \"time_len\": 10, \"job_status\": null}", token, &m, err) == AT_REJECTED);
+    CHECK_STR(err, "AudioTag: audio is too short");
+    CHECK(parse("{\"success\":false,\"error\":\"invalid API key\"}", token, &m, err) == AT_REJECTED);
     CHECK_STR(err, "AudioTag: invalid API key");
-    CHECK(parse("{\"success\":false}", token, &m, err) == AT_ERROR);
+    CHECK(parse("{\"success\":false}", token, &m, err) == AT_REJECTED);
     CHECK_STR(err, "AudioTag rejected the request");
     CHECK(parse("<html>502 Bad Gateway</html>", token, &m, err) == AT_ERROR);
     CHECK(parse("", token, &m, err) == AT_ERROR);

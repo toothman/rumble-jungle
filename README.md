@@ -492,11 +492,15 @@ have bought credit.
   of the input: the gap between two songs, or the needle dropping. The device waits 3 seconds,
   records 12 seconds and sends them off.
 - **Not found?** It tries twice more, 20 seconds apart, with another part of the song.
+- **AudioTag refuses** (wrong key, allowance used up)? The device stops asking for an hour,
+  because a refused clip is counted against the allowance as well. A new key, switching song
+  recognition off and on, or the round arrow on the Live page ends the pause.
 - **Several albums?** AudioTag lists every album a song appears on. The oldest one wins, which
   is usually the original album and not a compilation.
 - **Cover.** MusicBrainz is searched for artist and album. If nothing fits, the song is shown
   without a cover.
 - **The record ends:** the song is cleared, together with the signal.
+- **(Two inputs)** Putting another input on air counts as a new track.
 - The round arrow next to the song on the Live page recognises the current song again.
 
 ### Limits
@@ -652,7 +656,7 @@ The web UI uses a small JSON API, which you can also use from scripts:
 | `GET /api/sonos` | Result of the last speaker search: `{"scanning", "scanned", "speakers": [{"name", "ip", "uuid"}]}` |
 | `POST /api/sonos/scan` | Search for Sonos speakers (takes about 3 s, poll `GET /api/sonos`) |
 | `POST /api/sonos/play`, `POST /api/sonos/stop` | Start or stop the stream on the selected speaker; `409` if none is selected |
-| `POST /api/song/identify` | Recognise the song that is playing again, now; `409` if song recognition is off or nothing is playing. An optional body `{"seconds": 20}` sends a longer clip (up to 30 s), which can help with a song that is not found |
+| `POST /api/song/identify` | Recognise the song that is playing again, now; `409` if song recognition is off or nothing is playing. An optional body `{"seconds": 20}` sends a longer clip (12 to 30 s), which can help with a song that is not found |
 | `POST /api/restart` | Restart |
 | `POST /api/factory_reset` | Erase all settings, body `{"confirm": "RESET"}` |
 | `POST /api/ota` | Firmware image as the raw request body |
@@ -790,7 +794,7 @@ your network.
 | (Two inputs) Source keeps switching | Raise the threshold of the noisy input, or increase the signal off delay. |
 | Song recognition: "API key missing" | Paste your AudioTag key on the Connect page. |
 | Song recognition: "AudioTag is not reachable" | The device needs internet access and a DNS server. With a static IP, check gateway and DNS on the Connect page. |
-| Song recognition: an error that starts with "AudioTag:" | That is the answer of AudioTag, for example a wrong key or a used-up allowance. Check your account at user.audiotag.info. |
+| Song recognition: an error that starts with "AudioTag:" | That is the answer of AudioTag, for example a wrong key or a used-up allowance. Check your account at user.audiotag.info. The device then waits an hour before it asks again; a new key or the round arrow on the Live page ends the wait. |
 | Songs are recognised twice, or the wrong moment counts as a new track | The gap between tracks is judged by the signal threshold of the input (Inputs page). Set it between the noise of the run-in groove and quiet music. |
 | The Sonos search finds nothing | The speakers must be in the same network as the device. Across VLANs, enter the IP address of the speaker by hand (Connect page). |
 | Sonos: "Speaker not reachable" | The speaker is off or has a new address and does not answer the search. Press *Search* and pick it again. |
