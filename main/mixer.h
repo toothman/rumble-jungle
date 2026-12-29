@@ -36,6 +36,11 @@ void mixer_fade_in(void);
 /* Mixes two interleaved stereo blocks into out (audio task only). */
 void mixer_process(const float *in_a, const float *in_b, float *out, int frames);
 
+/* Looks for the gaps between tracks in the finished output, after the
+ * rumble filter and the equalizer (audio task only). Before them, the
+ * rumble of the turntable fills every gap.                               */
+void mixer_listen(const float *out, int frames);
+
 void mixer_get_status(mixer_status_t *out);
 
 const char *mixer_active_token(active_source_t a);   /* "a", "b", "mix", "none" */

@@ -8,6 +8,9 @@
 #define LEVEL_FLOOR_DBFS     (-120.0f)
 #define TRACK_LOUD_BLOCKS    3      /* a click in the gap is not music */
 #define QUIET_MAX_MS         60000
+#define MUSIC_DB_NONE        (-120.0f)
+#define MUSIC_ATTACK         0.05f  /* per block: about half a second    */
+#define MUSIC_DECAY_DB_S     0.5f
 
 typedef struct {
     uint8_t  mode;
@@ -34,6 +37,8 @@ static int s_selected = INPUT_A;        /* auto mode: input on air */
 static float s_pos[NUM_INPUTS];         /* fade position 0..1 */
 static uint32_t s_quiet_ms = SONG_GAP_MS;   /* how long the output has been quiet */
 static int s_loud_blocks;
+static float s_track_threshold = 1.0f;
+static float s_music_db = MUSIC_DB_NONE;     /* level of the music, dBFS RMS */
 
 /* Published status, read by other tasks */
 static volatile float s_level_dbfs[NUM_INPUTS] = { LEVEL_FLOOR_DBFS, LEVEL_FLOOR_DBFS };
@@ -105,19 +110,34 @@ static void detect(int i, float block_peak, uint32_t block_ms, float fall)
 }
 
 /* Track detection for the song recognition: music that comes back after
- * SONG_GAP_MS below the signal threshold is the start of a track - the gap
- * between two songs on a record, or the needle dropping. It is judged by
- * the peak of each block, like the signal detection and the level meter,
- * so the threshold means the same everywhere.
+ * SONG_GAP_MS of quiet is the start of a track - the gap between two songs
+ * on a record, or the needle dropping.
+ *
+ * The signal threshold alone is of no use for this: the groove between two
+ * songs crackles above it. Quiet is therefore relative: a block RMS that is
+ * SONG_GAP_DROP_DB below the level of the music that was playing
+ * (s_music_db, which follows the block RMS quickly upwards and slowly
+ * downwards, and stands still while it is quiet). An RMS below the signal
+ * threshold, which is set on the peak meter, is quiet in any case; that
+ * is what tells the run-in groove from the first song.
  *
  * Music is TRACK_LOUD_BLOCKS loud blocks in a row. Fewer are a click in
  * the gap: they neither end the gap nor count as quiet.                  */
-static void detect_track(float peak, float threshold, uint32_t block_ms)
+static void detect_track(float rms, float threshold, uint32_t block_ms)
 {
-    if (peak < threshold) {
+    const float db = 20.0f * log10f(rms + 1e-9f);
+
+    if (rms < threshold || db < s_music_db - SONG_GAP_DROP_DB) {
         s_loud_blocks = 0;
         if (s_quiet_ms < QUIET_MAX_MS) s_quiet_ms += block_ms;
-    } else if (++s_loud_blocks >= TRACK_LOUD_BLOCKS) {
+        /* Nothing for a long time: the next record may be a quieter one */
+        if (s_quiet_ms >= QUIET_MAX_MS) s_music_db = MUSIC_DB_NONE;
+        return;
+    }
+    if (db > s_music_db) s_music_db += (db - s_music_db) * MUSIC_ATTACK;
+    else s_music_db -= MUSIC_DECAY_DB_S * (float)block_ms / 1000.0f;
+
+    if (++s_loud_blocks >= TRACK_LOUD_BLOCKS) {
         if (s_quiet_ms >= SONG_GAP_MS) s_track_seq = s_track_seq + 1;
         s_quiet_ms = 0;
     }
@@ -204,7 +224,6 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
 
     /* Raised-cosine cross-fade, one step per sample frame */
     const float step = 1000.0f / ((float)s_cfg.xfade_ms * AUDIO_SAMPLE_RATE);
-    float out_peak = 0;
     for (int f = 0; f < frames; f++) {
         float g[NUM_INPUTS];
         for (int i = 0; i < NUM_INPUTS; i++) {
@@ -217,14 +236,21 @@ void mixer_process(const float *in_a, const float *in_b, float *out, int frames)
         for (int ch = 0; ch < AUDIO_CHANNELS; ch++) {
             const int n = f * AUDIO_CHANNELS + ch;
             out[n] = in_a[n] * g[0] + in_b[n] * g[1];
-            out_peak = fmaxf(out_peak, fabsf(out[n]));
         }
     }
 
-    /* Quiet means: below the threshold of every input that is on air */
+    /* Quiet in any case: below the threshold of every input that is on air */
     float threshold = 1.0f;
     for (int i = 0; i < NUM_INPUTS; i++) {
         if (target[i] > 0) threshold = fminf(threshold, s_cfg.threshold[i]);
     }
-    detect_track(out_peak, threshold, block_ms);
+    s_track_threshold = threshold;
+}
+
+void mixer_listen(const float *out, int frames)
+{
+    const uint32_t block_ms = (uint32_t)((frames * 1000 + AUDIO_SAMPLE_RATE / 2) / AUDIO_SAMPLE_RATE);
+    float sum_sq = 0;
+    for (int n = 0; n < frames * AUDIO_CHANNELS; n++) sum_sq += out[n] * out[n];
+    detect_track(sqrtf(sum_sq / (float)(frames * AUDIO_CHANNELS)), s_track_threshold, block_ms);
 }

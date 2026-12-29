@@ -488,8 +488,9 @@ have bought credit.
 
 ### How it works
 
-- **A new track** is music that comes back after at least a second below the signal threshold
-  of the input: the gap between two songs, or the needle dropping. The device waits 3 seconds,
+- **A new track** is music that comes back after at least a second of quiet: the gap between two
+  songs, or the needle dropping. Quiet means 25 dB below the music that was playing, because
+  the groove between two songs crackles louder than the signal threshold. The device waits 3 seconds,
   records 12 seconds and sends them off.
 - **Not found?** It tries twice more, 20 seconds apart, with another part of the song.
 - **AudioTag refuses** (wrong key, allowance used up)? The device stops asking for an hour,
@@ -795,7 +796,7 @@ your network.
 | Song recognition: "API key missing" | Paste your AudioTag key on the Connect page. |
 | Song recognition: "AudioTag is not reachable" | The device needs internet access and a DNS server. With a static IP, check gateway and DNS on the Connect page. |
 | Song recognition: an error that starts with "AudioTag:" | That is the answer of AudioTag, for example a wrong key or a used-up allowance. Check your account at user.audiotag.info. The device then waits an hour before it asks again; a new key or the round arrow on the Live page ends the wait. |
-| Songs are recognised twice, or the wrong moment counts as a new track | The gap between tracks is judged by the signal threshold of the input (Inputs page). Set it between the noise of the run-in groove and quiet music. |
+| Songs are recognised twice, or the wrong moment counts as a new track | The gap between tracks is a drop of 25 dB below the music for a second. A very quiet passage looks the same; so does a record whose gaps crackle loudly, which then counts as one track. `SONG_GAP_DROP_DB` in `main/config.h` sets the drop. |
 | The Sonos search finds nothing | The speakers must be in the same network as the device. Across VLANs, enter the IP address of the speaker by hand (Connect page). |
 | Sonos: "Speaker not reachable" | The speaker is off or has a new address and does not answer the search. Press *Search* and pick it again. |
 | Sonos: "Speaker cannot open the stream" | The speaker cannot reach the device on port 8000 (firewall, VLAN), or 4 players are already listening. |

@@ -522,9 +522,10 @@ nur etwas, wenn du Guthaben gekauft hast.
 
 ### So funktioniert es
 
-- **Ein neuer Titel** ist Musik, die wiederkommt, nachdem der Pegel mindestens eine Sekunde
-  unter der Signalschwelle des Eingangs lag: die Pause zwischen zwei Songs oder das Aufsetzen
-  der Nadel. Das Gerät wartet 3 Sekunden, nimmt 12 Sekunden auf und schickt sie los.
+- **Ein neuer Titel** ist Musik, die wiederkommt, nachdem es mindestens eine Sekunde leise war:
+  die Pause zwischen zwei Songs oder das Aufsetzen der Nadel. Leise heißt 25 dB unter der
+  Musik, die gerade lief, denn die Rille zwischen zwei Songs knistert lauter als die
+  Signalschwelle. Das Gerät wartet 3 Sekunden, nimmt 12 Sekunden auf und schickt sie los.
 - **Nicht gefunden?** Es versucht es noch zweimal im Abstand von 20 Sekunden, mit einer
   anderen Stelle des Songs.
 - **AudioTag lehnt ab** (falscher Schlüssel, Kontingent aufgebraucht)? Das Gerät fragt eine
@@ -845,7 +846,7 @@ bleibt in deinem Netzwerk.
 | Songerkennung: „API key missing" | Den AudioTag-Schlüssel auf der Seite Connect eintragen. |
 | Songerkennung: „AudioTag is not reachable" | Das Gerät braucht Internetzugang und einen DNS-Server. Bei statischer IP Gateway und DNS auf der Seite Connect prüfen. |
 | Songerkennung: ein Fehler, der mit „AudioTag:" beginnt | Das ist die Antwort von AudioTag, zum Beispiel ein falscher Schlüssel oder ein aufgebrauchtes Kontingent. Das Konto bei user.audiotag.info prüfen. Das Gerät wartet danach eine Stunde, bevor es wieder fragt; ein neuer Schlüssel oder der runde Pfeil auf der Seite Live beenden das Warten. |
-| Songs werden doppelt erkannt, oder die falsche Stelle zählt als neuer Titel | Die Pause zwischen den Titeln wird an der Signalschwelle des Eingangs gemessen (Seite Inputs). Sie gehört zwischen das Rauschen der Einlaufrille und leise Musik. |
+| Songs werden doppelt erkannt, oder die falsche Stelle zählt als neuer Titel | Die Pause zwischen den Titeln ist ein Abfall um 25 dB unter die Musik für eine Sekunde. Eine sehr leise Stelle sieht genauso aus; und eine Platte, deren Pausen laut knistern, zählt als ein einziger Titel. `SONG_GAP_DROP_DB` in `main/config.h` legt den Abfall fest. |
 | Die Sonos-Suche findet nichts | Die Lautsprecher müssen im selben Netzwerk sein wie das Gerät. Über VLAN-Grenzen hinweg die IP-Adresse des Lautsprechers von Hand eintragen (Seite Connect). |
 | Sonos: „Speaker not reachable" | Der Lautsprecher ist aus oder hat eine neue Adresse und antwortet nicht auf die Suche. *Search* drücken und ihn neu auswählen. |
 | Sonos: „Speaker cannot open the stream" | Der Lautsprecher erreicht das Gerät nicht auf Port 8000 (Firewall, VLAN), oder es hören bereits 4 Player. |

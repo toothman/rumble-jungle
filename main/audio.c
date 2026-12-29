@@ -252,6 +252,7 @@ static void audio_task(void *arg)
 
         mixer_process(in[0], in[1], mix, frames);
         dsp_process(mix, frames);
+        mixer_listen(mix, frames);
 
         bool clipped = false;
         for (int n = 0; n < samples; n++) pcm[n] = to_s16(mix[n], &clipped);
