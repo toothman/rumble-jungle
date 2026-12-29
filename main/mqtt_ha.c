@@ -7,6 +7,9 @@
  *   active_source, active_input, signal, in_a_level, in_b_level,
  *   in_a_signal, in_b_signal, clipping, listeners, stream_url, ip, uptime
  *                               read-only status
+ *   song                        the song that is playing, as JSON: state,
+ *                               title, artist, album, year, cover
+ *   song_cover                  URL of a picture: the cover, or a record
  *   <setting>                   current value of a setting (retained)
  *   <setting>/set               command topic to change it
  *   eq_reset/set, restart/set   buttons (payload PRESS)
@@ -31,6 +34,7 @@
 #include "audio.h"
 #include "network.h"
 #include "stream_server.h"
+#include "songrec.h"
 #include "mqtt_ha.h"
 
 #define POLL_INTERVAL_MS   250
@@ -303,6 +307,41 @@ static void publish_button(const settings_t *s, const char *key, const char *nam
     disc_send("button", key, o);
 }
 
+/* The song: three sensors that read the JSON topic, and the cover */
+static const struct { const char *key, *name, *field, *icon; } k_song[] = {
+    { "song_title",  "Song Title",  "title",  "mdi:music-note" },
+    { "song_artist", "Song Artist", "artist", "mdi:account-music" },
+    { "song_album",  "Song Album",  "album",  "mdi:album" },
+};
+#define NUM_SONG_SENSORS (sizeof(k_song) / sizeof(k_song[0]))
+
+static void publish_song_discovery(const settings_t *s)
+{
+    char topic[96], tpl[64];
+    if (!s->song.enabled) {
+        for (size_t i = 0; i < NUM_SONG_SENSORS; i++) {
+            disc_remove(s_cfg.discovery_prefix, "sensor", k_song[i].key);
+        }
+        disc_remove(s_cfg.discovery_prefix, "image", "song_cover");
+        return;
+    }
+    snprintf(topic, sizeof(topic), "%s/song", s->mqtt.base_topic);
+    for (size_t i = 0; i < NUM_SONG_SENSORS; i++) {
+        cJSON *o = disc_base(s, k_song[i].key, k_song[i].name, "sensor");
+        cJSON_AddStringToObject(o, "state_topic", topic);
+        /* 'None' is what Home Assistant shows as "unknown" */
+        snprintf(tpl, sizeof(tpl), "{{ value_json.%s or 'None' }}", k_song[i].field);
+        cJSON_AddStringToObject(o, "value_template", tpl);
+        cJSON_AddStringToObject(o, "icon", k_song[i].icon);
+        if (i == 0) cJSON_AddStringToObject(o, "json_attributes_topic", topic);
+        disc_send("sensor", k_song[i].key, o);
+    }
+    cJSON *o = disc_base(s, "song_cover", "Song Cover", "image");
+    snprintf(topic, sizeof(topic), "%s/song_cover", s->mqtt.base_topic);
+    cJSON_AddStringToObject(o, "url_topic", topic);
+    disc_send("image", "song_cover", o);
+}
+
 static void publish_discovery(const settings_t *s)
 {
     char name[48], key[16];
@@ -343,6 +382,8 @@ static void publish_discovery(const settings_t *s)
     cJSON_AddStringToObject(o, "entity_category", "diagnostic");
     disc_send("sensor", "uptime", o);
 
+    publish_song_discovery(s);
+
     /* Settings */
     int n;
     const setting_field_t *fields = settings_fields(&n);
@@ -363,6 +404,8 @@ static void clear_discovery(const mqtt_settings_t *cfg)
         { "binary_sensor", "in_a_signal" }, { "binary_sensor", "in_b_signal" },
         { "binary_sensor", "clipping" }, { "sensor", "listeners" }, { "sensor", "stream_url" },
         { "sensor", "ip" }, { "sensor", "uptime" }, { "button", "eq_reset" }, { "button", "restart" },
+        { "sensor", "song_title" }, { "sensor", "song_artist" }, { "sensor", "song_album" },
+        { "image", "song_cover" },
     };
     for (size_t i = 0; i < sizeof(status) / sizeof(status[0]); i++) {
         disc_remove(cfg->discovery_prefix, status[i][0], status[i][1]);
@@ -467,7 +510,7 @@ static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
 {
     if (groups & SG_MQTT) s_reconfigure = true;
     if (groups & (SG_AUDIO | SG_STREAM | SG_SONOS)) s_states_dirty = true;
-    if (groups & SG_HW) s_republish_all = true;     /* entities come and go */
+    if (groups & (SG_HW | SG_SONG)) s_republish_all = true;     /* entities come and go */
 }
 
 /* ------------------------------------------------------------------------ */
@@ -543,6 +586,34 @@ static void reconfigure(void)
 /* Poller task                                                              */
 /* ------------------------------------------------------------------------ */
 
+static void publish_song(void)
+{
+    song_status_t st;
+    songrec_get_status(&st);
+
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "state", songrec_state_token(st.state));
+    cJSON_AddStringToObject(o, "title", st.title);
+    cJSON_AddStringToObject(o, "artist", st.artist);
+    cJSON_AddStringToObject(o, "album", st.album);
+    if (st.year) cJSON_AddNumberToObject(o, "year", st.year);
+    else cJSON_AddNullToObject(o, "year");
+    cJSON_AddStringToObject(o, "cover", st.cover);
+    char *json = cJSON_PrintUnformatted(o);
+    if (json) pub("song", json, true);
+    free(json);
+    cJSON_Delete(o);
+
+    /* An image entity needs a picture at all times */
+    char url[48];
+    if (st.cover[0]) {
+        pub("song_cover", st.cover, true);
+    } else if (s_ip[0]) {
+        snprintf(url, sizeof(url), "http://%s/nocover.svg", s_ip);
+        pub("song_cover", url, true);
+    }
+}
+
 static void publish_status(bool full, int64_t now_ms)
 {
     static active_source_t last_active = -1;
@@ -550,6 +621,7 @@ static void publish_status(bool full, int64_t now_ms)
     static float last_level[NUM_INPUTS] = { 999, 999 };
     static int last_listeners = -1;
     static int64_t next_level, next_uptime;
+    static uint32_t last_song;
     char buf[48], key[16];
 
     settings_t s;
@@ -596,6 +668,11 @@ static void publish_status(bool full, int64_t now_ms)
         snprintf(buf, sizeof(buf), "%d", listeners);
         pub("listeners", buf, true);
         last_listeners = listeners;
+    }
+    const uint32_t song = songrec_seq();
+    if (full || song != last_song) {
+        last_song = song;
+        publish_song();
     }
     if (full || now_ms >= next_uptime) {
         next_uptime = now_ms + UPTIME_INTERVAL_MS;

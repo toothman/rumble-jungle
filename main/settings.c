@@ -97,6 +97,15 @@ static bool v_topic(const char *v)
     return true;
 }
 
+/* API keys: printable, no spaces. "" removes the key. */
+static bool v_key_or_empty(const char *v)
+{
+    for (const char *p = v; *p; p++) {
+        if (!isgraph((unsigned char)*p)) return false;
+    }
+    return true;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Field table                                                              */
 /* ------------------------------------------------------------------------ */
@@ -242,6 +251,12 @@ static void build_fields(void)
     add_bool("sonos_autostop", "Sonos Auto Stop", SG_SONOS, SF_CONFIG, OFS(sonos.autostop),
              "mdi:stop-circle-outline");
 
+    /* Song recognition - the key is entered in the web UI only */
+    add_bool("song_enabled", "Song Recognition", SG_SONG, SF_CONFIG, OFS(song.enabled),
+             "mdi:music-box-outline");
+    add_str("song_api_key", "AudioTag API Key", SG_SONG, SF_NO_MQTT | SF_SECRET,
+            OFS(song.api_key), SZ(song.api_key), v_key_or_empty, NULL);
+
     /* MQTT - web UI only */
     const uint16_t m = SF_NO_MQTT;
     add_bool("mqtt_enabled", "MQTT", SG_MQTT, m, OFS(mqtt.enabled), NULL);
@@ -337,6 +352,12 @@ static void defaults_hw(hw_settings_t *h)
 {
     memset(h, 0, sizeof(*h));
     h->two_inputs = DEFAULT_TWO_INPUTS;
+}
+
+static void defaults_song(song_settings_t *s)
+{
+    memset(s, 0, sizeof(*s));
+    s->enabled = DEFAULT_SONG_ENABLED;
 }
 
 static inline void *field_ptr(settings_t *s, const setting_field_t *f)
@@ -462,6 +483,7 @@ static const group_desc_t k_groups[] = {
     { "stream", SG_STREAM, offsetof(settings_t, stream), sizeof(stream_settings_t), (void (*)(void *))defaults_stream },
     { "sonos",  SG_SONOS,  offsetof(settings_t, sonos),  sizeof(sonos_settings_t),  (void (*)(void *))defaults_sonos },
     { "hw",     SG_HW,     offsetof(settings_t, hw),     sizeof(hw_settings_t),     (void (*)(void *))defaults_hw },
+    { "song",   SG_SONG,   offsetof(settings_t, song),   sizeof(song_settings_t),   (void (*)(void *))defaults_song },
 };
 #define NUM_GROUPS (sizeof(k_groups) / sizeof(k_groups[0]))
 

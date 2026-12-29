@@ -22,6 +22,7 @@ typedef struct {
     float           level_dbfs[NUM_INPUTS];   /* peak with ~20 dB/s fall-back */
     bool            signal[NUM_INPUTS];       /* after on/off hold times      */
     active_source_t active;
+    uint32_t        track_seq;                /* counts up when a track starts */
 } mixer_status_t;
 
 /* Applies the audio settings (trim, thresholds, mode, timing). Any task.
@@ -34,6 +35,11 @@ void mixer_fade_in(void);
 
 /* Mixes two interleaved stereo blocks into out (audio task only). */
 void mixer_process(const float *in_a, const float *in_b, float *out, int frames);
+
+/* Looks for the gaps between tracks in the finished output, after the
+ * rumble filter and the equalizer (audio task only). Before them, the
+ * rumble of the turntable fills every gap.                               */
+void mixer_listen(const float *out, int frames);
 
 void mixer_get_status(mixer_status_t *out);
 

@@ -39,7 +39,8 @@ Optional second source -------> PCM1808 B --+              |                    
 [Why](#why-rumble-jungle) · [Hardware](#hardware) ·
 [Wiring](#wiring) · [Perfboard and enclosure](#perfboard-and-enclosure) ·
 [Build and flash](#build-and-flash) · [First start](#first-start) · [Web UI](#web-ui) ·
-[Sonos](#for-sonos-users) · [Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
+[Sonos](#for-sonos-users) · [Song recognition](#song-recognition) ·
+[Home Assistant](#home-assistant) · [MQTT](#mqtt-topics) · [HTTP API](#http-api) ·
 [FAQ](#faq) · [Troubleshooting](#troubleshooting)
 
 > **Status:** built and running on a Waveshare ESP32-P4-ETH (chip rev. 3.2) with real PCM1808
@@ -53,6 +54,9 @@ Optional second source -------> PCM1808 B --+              |                    
   plays and stops when the record ends, without TuneIn, Home Assistant or the Sonos app.
 - **Knows when a record is playing.** Signal detection tells the web UI, MQTT and Home
   Assistant whether music is playing.
+- **Names the song, if you want.** Song recognition shows title, artist and cover of the song
+  that is playing: in the web UI, in Home Assistant and as the title of the stream. It is off
+  until you switch it on, see [Song recognition](#song-recognition).
 - **A second input if you want one.** With two ADC modules, *Auto* puts whichever input is
   playing on air. You can also fix the source to A or B, or mix both. Switching cross-fades
   without clicks.
@@ -389,10 +393,10 @@ level meter and no source selection, as in the picture at the top.</em></p>
 
 | Page | What you can do |
 |---|---|
-| **Live** | See what is on air, live level meter, stream URL with copy button, listener count, play or stop the Sonos speaker. **(Two inputs)** Switch the source (Auto / A / B / Mix) |
+| **Live** | See what is on air, live level meter, stream URL with copy button, listener count, play or stop the Sonos speaker; title, artist and cover of the song if song recognition is on. **(Two inputs)** Switch the source (Auto / A / B / Mix) |
 | **Sound** | Equalizer with response curve (tap a band to tune frequency and Q), rumble filter, output gain, auto headroom, clipping indicator |
 | **Inputs** | Input name, trim, signal threshold drawn over the live meter, signal on/off delays, second input on or off. **(Two inputs)** Priority input and crossfade |
-| **Connect** | Sonos speaker, auto play and auto stop; MQTT broker, credentials, topics, device name; hostname, DHCP or static IP |
+| **Connect** | Sonos speaker, auto play and auto stop; MQTT broker, credentials, topics, device name; hostname, DHCP or static IP; song recognition and its API key |
 | **System** | Stream bitrate and station name, device info, firmware update, restart, factory reset |
 
 Changes save immediately. Changes made via MQTT or Home Assistant show up in an open browser
@@ -444,6 +448,74 @@ the list. That is all:
 The device talks to the speakers directly over the local UPnP interface (port 1400), the same
 one the Sonos app uses. No account and no cloud are involved.
 
+## Song recognition
+
+Rumble Jungle can find out which song is playing, the way Shazam does, and show title, artist,
+album and cover:
+
+| Where | What |
+|---|---|
+| Web UI | Title, artist, album, year and cover on the Live page |
+| Home Assistant, MQTT | Sensors for title, artist and album, and the cover as an image |
+| Stream | "Artist - Title" for players that show the title of a radio stream |
+
+> **New.** Tested on one device with a real AudioTag key: recognition, cover and the title in
+> the stream work. Not checked yet: how well the gaps between tracks are found over whole
+> records, the entities in Home Assistant and what the Sonos app shows. Please report what
+> you see.
+
+**It is off by default, because it sends audio to the internet.** While it is on:
+
+- 12 seconds of every track go to [AudioTag](https://audiotag.info), the recognition service.
+- Artist and album go to [MusicBrainz](https://musicbrainz.org), which knows the cover. The
+  picture itself is loaded from the Cover Art Archive by your browser or Home Assistant.
+
+While it is off, the device makes none of these requests and the stream is exactly what it
+was before.
+
+### Setting it up
+
+1. Create a free account at [user.audiotag.info](https://user.audiotag.info) and copy your
+   API key.
+2. Open the **Connect** page, paste the key into *AudioTag API key* and switch *Song
+   recognition* on.
+3. Play a record. Expect the name some 20 to 30 seconds into the song.
+
+AudioTag counts the seconds of audio you send. 3 hours per month are free, which is about
+900 songs at 12 seconds each, or roughly 75 LPs. 12 seconds is the least AudioTag accepts; a
+shorter clip is rejected and still counted. Beyond that AudioTag only charges if you
+have bought credit.
+
+### How it works
+
+- **A new track** is music that comes back after at least a second of quiet: the gap between two
+  songs, or the needle dropping. Quiet means 25 dB below the music that was playing, because
+  the groove between two songs crackles louder than the signal threshold. The device waits 3 seconds,
+  records 12 seconds and sends them off.
+- **Not found?** It tries twice more, 20 seconds apart, with another part of the song.
+- **AudioTag refuses** (wrong key, allowance used up)? The device stops asking for an hour,
+  because a refused clip is counted against the allowance as well. A new key, switching song
+  recognition off and on, or the round arrow on the Live page ends the pause.
+- **Several albums?** AudioTag lists every album a song appears on. The oldest one wins, which
+  is usually the original album and not a compilation.
+- **Cover.** MusicBrainz is searched for artist and album. If nothing fits, the song is shown
+  without a cover.
+- **The record ends:** the song is cleared, together with the signal.
+- **(Two inputs)** Putting another input on air counts as a new track.
+- The round arrow next to the song on the Live page recognises the current song again.
+
+### Limits
+
+- Records without gaps (live albums, DJ mixes) are recognised once per side. Use the round
+  arrow for the songs in between.
+- A very quiet passage can look like a gap. Then the song is recognised a second time, which
+  costs another 12 seconds of the allowance.
+- Rare pressings, live recordings and classical music are often not found.
+- The cover is looked up by name, so it can be missing or show another edition.
+- Players decide what they do with the stream title. Whether the Sonos app shows it has not
+  been tested yet; the cover does not reach the Sonos app in any case.
+- The timing (12 s clip, 3 attempts and so on) is set in `main/config.h`.
+
 ## Home Assistant
 
 Enable MQTT in the web UI and enter your broker (e.g. `mqtt://homeassistant.local:1883` with the
@@ -465,6 +537,7 @@ user of the Mosquitto add-on). A device **Rumble Jungle** appears automatically 
 | Output Gain, Auto Headroom | number, switch | Output level |
 | Stream Bitrate, Stream Name | select, text | Stream settings |
 | Sonos Auto Play, Sonos Auto Stop | switch | Start and stop the selected Sonos speaker with the music |
+| Song Recognition | switch | Song recognition on or off (the API key is entered in the web UI) |
 | Clipping | binary sensor | The limiter is active (lower the gain) |
 | Listeners | sensor | Connected players |
 | Active Input | sensor (enum) | `a` or `none` (with two inputs also `b`, `mix`), handy for automations |
@@ -481,6 +554,14 @@ when it is switched off:
 | Source Mode | select | Auto / Input A / Input B / Mix |
 | Priority Input | select | Input that wins in auto mode |
 | Crossfade Time | number | How long switching between the inputs takes |
+
+These entities are added when *Song recognition* is switched on, and removed again when it is
+switched off:
+
+| Entity | Type | Purpose |
+|---|---|---|
+| Song Title, Song Artist, Song Album | sensor | The song that is playing, `unknown` if there is none. Song Title carries year, cover URL and state as attributes |
+| Song Cover | image | The cover of the album, or a picture of a record if there is none |
 
 The device page links to the web UI. Entity names follow the input names you set (`Aux 1` and
 `Aux 2` are the defaults).
@@ -537,19 +618,22 @@ Any MQTT client can use the same topics. Below the base topic (default `rumble_j
 | `in_a_level`, `in_b_level` | device -> | dBFS, every 5 s when changed |
 | `clipping` | device -> | `ON` / `OFF` |
 | `listeners`, `stream_url`, `ip`, `uptime` | device -> | |
+| `song` | device -> | The song as JSON: `{"state", "title", "artist", "album", "year", "cover"}`. `state` is `off`, `idle`, `listening`, `identifying`, `found`, `not_found` or `error` |
+| `song_cover` | device -> | URL of the cover, or of a picture of a record if there is none |
 | `<setting>` | device -> | Current value (retained) |
 | `<setting>/set` | -> device | New value |
 | `eq_reset/set`, `restart/set` | -> device | `PRESS` |
 
 Settings: `in_a_name`, `in_a_trim`, `in_a_threshold`, `signal_on_ms`, `signal_off_ms`,
 `rumble`, `rumble_freq`, `eq`, `eq<N>_gain`, `eq<N>_freq`, `eq<N>_q`, `output_gain`,
-`auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`, `sonos_autostop`.
+`auto_headroom`, `bitrate`, `stream_name`, `sonos_autoplay`, `sonos_autostop`, `song_enabled`.
 
 **(Two inputs)** `source_mode` (`Auto`, `Input A`, `Input B`, `Mix`; or `auto`, `a`, `b`,
 `mix`), `priority`, `xfade_ms`, `in_b_name`, `in_b_trim`, `in_b_threshold`. With one input
 these topics exist but have no effect, and `in_b_signal` stays `OFF`.
 
-The Sonos speaker and the second input (`two_inputs`) are set in the web UI.
+The Sonos speaker, the second input (`two_inputs`) and the AudioTag API key are set in the
+web UI.
 
 ```
 rumble_jungle/source_mode/set   -> Mix        (two inputs)
@@ -566,13 +650,14 @@ The web UI uses a small JSON API, which you can also use from scripts:
 
 | Request | Purpose |
 |---|---|
-| `GET /api/status` | Live status: active source, levels of the one or two inputs, listeners, network, MQTT and Sonos state |
+| `GET /api/status` | Live status: active source, levels of the one or two inputs, listeners, network, MQTT and Sonos state, the song |
 | `GET /api/settings` | All settings plus metadata (ranges, options) |
 | `PATCH /api/settings` | Change settings: `{"rumble": true, "eq2_gain": 3.5}`. `{"two_inputs": true}` switches the second input on |
 | `POST /api/eq/reset` | Flat equalizer |
 | `GET /api/sonos` | Result of the last speaker search: `{"scanning", "scanned", "speakers": [{"name", "ip", "uuid"}]}` |
 | `POST /api/sonos/scan` | Search for Sonos speakers (takes about 3 s, poll `GET /api/sonos`) |
 | `POST /api/sonos/play`, `POST /api/sonos/stop` | Start or stop the stream on the selected speaker; `409` if none is selected |
+| `POST /api/song/identify` | Recognise the song that is playing again, now; `409` if song recognition is off or nothing is playing. An optional body `{"seconds": 20}` sends a longer clip (12 to 30 s), which can help with a song that is not found |
 | `POST /api/restart` | Restart |
 | `POST /api/factory_reset` | Erase all settings, body `{"confirm": "RESET"}` |
 | `POST /api/ota` | Firmware image as the raw request body |
@@ -587,6 +672,10 @@ The Sonos speaker is a setting like any other: `sonos_ip`, `sonos_name` and `son
 all three from an entry of `GET /api/sonos`, or only `sonos_ip` and clear the other two).
 `/api/status` reports `"sonos": {"state", "error"}` with the states `idle`, `starting`,
 `playing`, `stopping` and `error`.
+
+Song recognition is switched on with `song_enabled` and `song_api_key`; the key is never sent
+back, `song_api_key_set` says whether there is one. `/api/status` reports
+`"song": {"enabled", "state", "title", "artist", "album", "year", "cover", "error"}`.
 
 The stream itself is served on port 8000: `http://<ip>:8000/stream.aac` (ADTS AAC-LC, stereo).
 Up to 4 players can listen at the same time.
@@ -643,6 +732,7 @@ device at http://localhost:8080/. The screenshots in `docs/` are taken from it.
 ```sh
 ./test/run.sh                 # host tests (plain C, no ESP-IDF needed), also run by CI
 python3 tools/mock_sonos.py   # a Sonos household for trying the Sonos feature without speakers
+python3 tools/audiotag_try.py clip.aac   # what does AudioTag say to this file? (needs your key)
 ```
 
 The mock household answers the speaker search and the UPnP calls, and opens the stream like a
@@ -685,6 +775,11 @@ turntable. Whichever is playing goes on air, so your speakers always play one st
 **Is the audio compressed?**
 Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC signal.
 
+**Does the device send anything to the internet?**
+Not unless you switch on [song recognition](#song-recognition). That sends 12 seconds of every
+track to AudioTag and the names of artist and album to MusicBrainz. Everything else stays in
+your network.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -698,6 +793,10 @@ Yes, AAC-LC at 128 to 320 kbit/s (192 by default), encoded from the 24-bit ADC s
 | Clipping lights up | Lower the input trim or the output gain, or enable auto headroom. |
 | Music is not detected, or the speaker stops between tracks | Lower the signal threshold on the Inputs page, or increase the signal off delay. |
 | (Two inputs) Source keeps switching | Raise the threshold of the noisy input, or increase the signal off delay. |
+| Song recognition: "API key missing" | Paste your AudioTag key on the Connect page. |
+| Song recognition: "AudioTag is not reachable" | The device needs internet access and a DNS server. With a static IP, check gateway and DNS on the Connect page. |
+| Song recognition: an error that starts with "AudioTag:" | That is the answer of AudioTag, for example a wrong key or a used-up allowance. Check your account at user.audiotag.info. The device then waits an hour before it asks again; a new key or the round arrow on the Live page ends the wait. |
+| Songs are recognised twice, or the wrong moment counts as a new track | The gap between tracks is a drop of 25 dB below the music for a second. A very quiet passage looks the same; so does a record whose gaps crackle loudly, which then counts as one track. `SONG_GAP_DROP_DB` in `main/config.h` sets the drop. |
 | The Sonos search finds nothing | The speakers must be in the same network as the device. Across VLANs, enter the IP address of the speaker by hand (Connect page). |
 | Sonos: "Speaker not reachable" | The speaker is off or has a new address and does not answer the search. Press *Search* and pick it again. |
 | Sonos: "Speaker cannot open the stream" | The speaker cannot reach the device on port 8000 (firewall, VLAN), or 4 players are already listening. |
@@ -721,6 +820,8 @@ main/
   mqtt_ha.c         MQTT and Home Assistant discovery
   sonos.c           Sonos: speaker search, auto play and auto stop (UPnP)
   sonos_xml.c       the little XML that takes, without ESP-IDF dependencies
+  songrec.c         song recognition: clip, AudioTag, cover lookup
+  song_parse.c      reading the answers and the stream title, without ESP-IDF dependencies
   network.c         Ethernet, static IP, mDNS
   www/              built web UI (generated by tools/build_web.sh)
 web/                web UI sources (HTML, JS, Tailwind CSS)

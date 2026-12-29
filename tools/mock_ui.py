@@ -89,6 +89,8 @@ text("sonos_name", "Sonos Room", SPEAKERS[2]["name"])
 text("sonos_uuid", "Sonos UUID", SPEAKERS[2]["uuid"])
 switch("sonos_autoplay", "Sonos Auto Play", True)
 switch("sonos_autostop", "Sonos Auto Stop", True)
+switch("song_enabled", "Song Recognition", True)
+text("song_api_key", "AudioTag API Key", "", 64)
 switch("mqtt_enabled", "MQTT", True)
 text("mqtt_uri", "Broker", "mqtt://homeassistant.local:1883", 95)
 text("mqtt_user", "User", "rumble")
@@ -101,8 +103,31 @@ switch("dhcp", "DHCP", True)
 for key, name in [("ip", "IP Address"), ("netmask", "Netmask"), ("gateway", "Gateway"), ("dns", "DNS Server")]:
     text(key, name, "", 15)
 settings["mqtt_password_set"] = True
+settings["song_api_key_set"] = True
 
-state = {"rev": 1, "sonos": "playing", "scan_until": 0.0}
+state = {"rev": 1, "sonos": "playing", "scan_until": 0.0, "song_since": 0.0}
+
+# The song the simulated record plays; the cover is drawn, not downloaded
+COVER = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E"
+         "%3Crect width='100' height='100' fill='%23ffc35c'/%3E%3Ccircle cx='68' cy='36' r='22' fill='%23ff6b5b'/%3E"
+         "%3Cpath d='M0 100 L0 62 L30 40 L52 60 L74 46 L100 70 L100 100Z' fill='%2312301f'/%3E%3C/svg%3E")
+SONG = {"title": "Night Train to Nowhere", "artist": "The Fern Collective", "album": "Canopy",
+        "year": 1978, "cover": COVER}
+NO_SONG = {"title": "", "artist": "", "album": "", "year": 0, "cover": ""}
+
+
+def song_json():
+    if not settings["song_enabled"]:
+        return {"enabled": False, "state": "off", **NO_SONG, "error": ""}
+    if not settings["song_api_key_set"]:
+        return {"enabled": True, "state": "error", **NO_SONG, "error": "API key missing"}
+    # "Recognise again" takes a moment, like the real thing
+    age = time.time() - state["song_since"]
+    if age < 2:
+        return {"enabled": True, "state": "listening", **NO_SONG, "error": ""}
+    if age < 4:
+        return {"enabled": True, "state": "identifying", **NO_SONG, "error": ""}
+    return {"enabled": True, "state": "found", **SONG, "error": ""}
 
 
 def settings_json():
@@ -129,6 +154,7 @@ def status_json():
         "mqtt": {"enabled": settings["mqtt_enabled"], "connected": settings["mqtt_enabled"], "error": "",
                  "device_id": "rumble_jungle_123456"},
         "sonos": {"state": state["sonos"] if selected else "idle", "error": ""},
+        "song": song_json(),
         "heap_free": 412 * 1024, "psram_free": 31.2 * 1048576, "settings_rev": state["rev"],
         "restart_required": False,
     }
@@ -188,6 +214,9 @@ class Handler(BaseHTTPRequestHandler):
             if "mqtt_password" in patch:
                 settings["mqtt_password_set"] = bool(patch["mqtt_password"])
                 settings["mqtt_password"] = ""
+            if "song_api_key" in patch:
+                settings["song_api_key_set"] = bool(patch["song_api_key"])
+                settings["song_api_key"] = ""
             state["rev"] += 1
             return self.send(settings_json())
         if path == "/api/eq/reset":
@@ -201,6 +230,10 @@ class Handler(BaseHTTPRequestHandler):
             if not settings["sonos_ip"]:
                 return self.send({"error": "no Sonos speaker selected"}, status=409)
             state["sonos"] = "playing" if path.endswith("play") else "idle"
+        elif path == "/api/song/identify":
+            if not settings["song_enabled"]:
+                return self.send({"error": "song recognition is switched off"}, status=409)
+            state["song_since"] = time.time()
         elif path not in ("/api/restart", "/api/factory_reset", "/api/ota"):
             return self.send({"error": "not found"}, status=404)
         self.send({"ok": True})

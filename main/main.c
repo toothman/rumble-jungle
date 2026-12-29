@@ -25,6 +25,7 @@
 #include "web_server.h"
 #include "mqtt_ha.h"
 #include "sonos.h"
+#include "songrec.h"
 
 #define ROLLBACK_TIMEOUT_MS 60000
 
@@ -86,6 +87,7 @@ void app_main(void)
 
     /* All services bind to any address and work as soon as an IP arrives */
     stream_server_start();
+    songrec_start();
     audio_start();
     sonos_start();
     web_server_start();
