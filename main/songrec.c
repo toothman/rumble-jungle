@@ -28,6 +28,7 @@
 #include "app_config.h"
 #include "settings.h"
 #include "mixer.h"
+#include "network.h"
 #include "song_parse.h"
 #include "songrec.h"
 
@@ -439,6 +440,13 @@ static void on_settings(uint32_t groups, settings_source_t src, void *ctx)
     if (groups & SG_SONG) s_cfg_dirty = true;
 }
 
+static bool online(void)
+{
+    network_info_t net;
+    network_get_info(&net);
+    return net.has_ip;
+}
+
 /* True if the song settings differ from cfg. A change that leaves them as
  * they were (switched off and on again) is none.                          */
 static bool settings_differ(const song_settings_t *cfg)
@@ -572,7 +580,10 @@ static void songrec_task(void *arg)
         }
         if (!playing) continue;
 
-        if (pending && !listening && now >= due && now - last_start >= SONG_MIN_INTERVAL_MS) {
+        /* Without an address nothing can be sent. After a start that takes
+         * a while: the song waits until then.                              */
+        if (pending && !listening && now >= due && now - last_start >= SONG_MIN_INTERVAL_MS &&
+            online()) {
             pending = false;
             const bool ok = clip_start(frames);
             frames = CLIP_FRAMES;       /* a length that was asked for counts once */
