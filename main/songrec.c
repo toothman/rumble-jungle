@@ -158,9 +158,12 @@ cJSON *songrec_status_json(void)
 }
 
 /* Music is on air. "active" alone does not say so: with the source fixed
- * to an input, that input is on air even while it is silent.              */
+ * to an input, that input is on air even while it is silent. And the
+ * signal of an input does not say so either: the crackle of the run-out
+ * groove keeps it on long after the last song.                            */
 static bool is_playing(const mixer_status_t *m)
 {
+    if (m->quiet_ms >= SONG_END_MS) return false;
     switch (m->active) {
     case ACTIVE_A:   return m->signal[INPUT_A];
     case ACTIVE_B:   return m->signal[INPUT_B];

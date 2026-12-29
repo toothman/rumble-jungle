@@ -23,6 +23,8 @@ typedef struct {
     bool            signal[NUM_INPUTS];       /* after on/off hold times      */
     active_source_t active;
     uint32_t        track_seq;                /* counts up when a track starts */
+    uint32_t        quiet_ms;                 /* how long it has been quiet, as the
+                                                 track detection sees it          */
 } mixer_status_t;
 
 /* Applies the audio settings (trim, thresholds, mode, timing). Any task.

@@ -495,7 +495,8 @@ have bought credit.
   is usually the original album and not a compilation.
 - **Cover.** MusicBrainz is searched for artist and album. If nothing fits, the song is shown
   without a cover.
-- **The record ends:** the song is cleared, together with the signal.
+- **The record ends:** the song is cleared after 10 seconds of quiet. That does not wait for
+  the signal of the input, which the crackle of the run-out groove can keep on for long.
 - **(Two inputs)** Putting another input on air counts as a new track.
 - The round arrow next to the song on the Live page recognises the current song again.
 

@@ -35,7 +35,7 @@ static uint32_t s_above_ms[NUM_INPUTS], s_below_ms[NUM_INPUTS];
 static bool s_signal[NUM_INPUTS];
 static int s_selected = INPUT_A;        /* auto mode: input on air */
 static float s_pos[NUM_INPUTS];         /* fade position 0..1 */
-static uint32_t s_quiet_ms = SONG_GAP_MS;   /* how long the output has been quiet */
+static volatile uint32_t s_quiet_ms = SONG_GAP_MS;   /* how long the output has been quiet */
 static int s_loud_blocks;
 static float s_track_threshold = 1.0f;
 static float s_music_db = MUSIC_DB_NONE;     /* level of the music, dBFS RMS */
@@ -88,6 +88,7 @@ void mixer_get_status(mixer_status_t *out)
     }
     out->active = s_active;
     out->track_seq = s_track_seq;
+    out->quiet_ms = s_quiet_ms;
 }
 
 /* Signal detection with on/off hold times, once per block */

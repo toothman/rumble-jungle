@@ -531,7 +531,8 @@ nur etwas, wenn du Guthaben gekauft hast.
   gewinnt; das ist meist das Originalalbum und keine Compilation.
 - **Cover.** MusicBrainz wird nach Interpret und Album durchsucht. Passt nichts, wird der Song
   ohne Cover angezeigt.
-- **Die Platte ist zu Ende:** Der Song verschwindet zusammen mit dem Signal.
+- **Die Platte ist zu Ende:** Der Song verschwindet nach 10 Sekunden Ruhe. Das wartet nicht
+  auf das Signal des Eingangs, denn das Knistern der Auslaufrille kann es lange anlassen.
 - **(Zwei Eingänge)** Kommt ein anderer Eingang auf Sendung, zählt das als neuer Titel.
 - Der runde Pfeil neben dem Song auf der Seite Live erkennt den aktuellen Song noch einmal.
 

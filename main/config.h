@@ -136,6 +136,8 @@
 #define SONG_CLIP_MARGIN_MS     250     /* on top, to be on the safe side   */
 #define SONG_GAP_MS             1000    /* this much quiet = a new track    */
 #define SONG_GAP_DROP_DB        25      /* quiet = this far below the music */
+#define SONG_END_MS             10000   /* this much quiet = the record is
+                                           over, the song is cleared        */
 #define SONG_START_DELAY_MS     3000    /* into the track before listening  */
 #define SONG_ATTEMPTS           3       /* per track, if it is not found    */
 #define SONG_RETRY_DELAY_MS     20000   /* between two attempts             */
